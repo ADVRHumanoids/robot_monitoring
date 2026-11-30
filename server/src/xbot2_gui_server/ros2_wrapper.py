@@ -57,7 +57,7 @@ class Ros2Utils:
     async def spin_node(self, period_sec=0.01):
         while True:
             rclpy.spin_once(self.node, timeout_sec=period_sec)
-            await asyncio.sleep(0.001)
+            await asyncio.sleep(period_sec)
 
 
     def create_subscription(self, msg_class, name, callback, queue_size, latch=False, best_effort=False):

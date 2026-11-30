@@ -2,11 +2,12 @@ import asyncio
 from aiohttp import web
 import json
 
-import rospy
-from std_srvs.srv import SetBool, Trigger
-from std_msgs.msg import String
-from geometry_msgs.msg import TwistStamped, Twist
+from std_srvs.srv import SetBool
 from xbot_msgs.msg import Statistics2
+
+# ros handle
+from . import ros_utils
+ros_handle: ros_utils.RosWrapper = ros_utils.ros_handle
 
 from .server import ServerBase
 from . import utils
@@ -16,8 +17,6 @@ from . import launcher
 class DashboardHandler:
 
     def __init__(self, srv: ServerBase, config=dict()) -> None:
-
-        print('DASHBOARD')
 
         self.requested_pages = ['Dashboard']
 
@@ -54,15 +53,17 @@ class DashboardHandler:
                            'dashboard_start')
         
         # subscribe to stats
-        self.stats_sub = rospy.Subscriber('xbotcore/statistics', Statistics2, self.on_stats_recv)
+        self.stats_sub = ros_handle.create_subscription(
+            Statistics2,
+            'xbotcore/statistics',
+            self.on_stats_recv,
+            queue_size=1)
         self.stats: Statistics2 = None
 
         # launcher
         self.launcher = None
         self.active_processes = []
         self.xbot2_alive = False
-
-        print('DASHBOARD')
 
     
     @utils.handle_exceptions
@@ -210,9 +211,14 @@ class DashboardHandler:
     
 
     async def plugin_switch(self, plugin_name, switch_flag):
-        switch = rospy.ServiceProxy(f'xbotcore/{plugin_name}/switch', service_class=SetBool)
-        await utils.to_thread(switch.wait_for_service, timeout=1.0)
-        res = await utils.to_thread(switch, switch_flag)
+        switch = ros_handle.create_client(
+            SetBool,
+            f'xbotcore/{plugin_name}/switch')
+        await ros_handle.wait_for_server(switch, timeout_sec=1.0)
+        res = await ros_handle.call(
+            switch,
+            timeout_sec=1.0,
+            data=bool(switch_flag))
         return res.success
 
 

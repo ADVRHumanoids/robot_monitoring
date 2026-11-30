@@ -47,7 +47,7 @@ def handle_exceptions(func):
     async def async_wrapper(self, *args, **kwargs):
         try:
             return await func(self, *args, **kwargs)
-        except BaseException as e:
+        except Exception as e:
             traceback.print_exc()
             return web.Response(text=json.dumps({
                     'success': False, 
@@ -63,7 +63,7 @@ def print_exceptions(func):
     async def async_wrapper(self, *args, **kwargs):
         try:
             return await func(self, *args, **kwargs)
-        except BaseException as e:
+        except Exception as e:
             traceback.print_exc()
     return async_wrapper
 
@@ -76,7 +76,7 @@ def sync_loop(func, dt, on_exception=print):
         while True:
             try:
                 await func(*args, **kwargs)
-            except BaseException as e:
+            except Exception as e:
                 traceback.print_exc()
                 await on_exception(f'{func.__name__} failed with exception: {e.__class__.__name__} {e}')         
             finally:

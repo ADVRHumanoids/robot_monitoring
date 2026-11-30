@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ -z ${CONCERT_LAUNCHER_REPO:-} ]]; then
+    for candidate in "$HERE/../../../../concert_launcher" "$HERE/../../concert_launcher"; do
+        if [[ -d "$candidate/src/concert_launcher" ]]; then
+            CONCERT_LAUNCHER_REPO=$(cd "$candidate" && pwd)
+            break
+        fi
+    done
+fi
+: "${CONCERT_LAUNCHER_REPO:?Set CONCERT_LAUNCHER_REPO to the current concert_launcher checkout}"
+export CONCERT_LAUNCHER_REPO
+COMPOSE=(docker compose -f "$HERE/compose.yaml")
+action=${1:-help}
+shift || true
+case "$action" in
+  up)
+    test -d "$CONCERT_LAUNCHER_REPO/src/concert_launcher" || { echo 'Set CONCERT_LAUNCHER_REPO to your concert_launcher checkout' >&2; exit 1; }
+    "${COMPOSE[@]}" build gui
+    "${COMPOSE[@]}" up --no-build -d --wait --wait-timeout 180
+    echo "Mock GUI: http://${MOCK_BIND:-127.0.0.1}:${MOCK_PORT:-18080}/monitor/"
+    ;;
+  verify|status|seed|fault)
+    "${COMPOSE[@]}" exec -T gui /opt/mock/entrypoint.sh python /opt/mock/control.py "$action" "$@"
+    ;;
+  process)
+    [[ $# == 2 ]] || { echo 'Usage: mockctl process NAME start|stop|kill' >&2; exit 1; }
+    "${COMPOSE[@]}" exec -T gui /opt/mock/entrypoint.sh python /opt/mock/control.py command --process "$1" --command "$2"
+    ;;
+  verify-outage)
+    # Always restore the host if verification is interrupted or fails.
+    trap '"${COMPOSE[@]}" unpause robot >/dev/null 2>&1 || true' EXIT
+    "${COMPOSE[@]}" pause robot
+    "${COMPOSE[@]}" exec -T gui /opt/mock/entrypoint.sh python /opt/mock/control.py wait-outage
+    "${COMPOSE[@]}" unpause robot
+    trap - EXIT
+    "${COMPOSE[@]}" exec -T gui /opt/mock/entrypoint.sh python /opt/mock/control.py wait-recovery
+    ;;
+  outage|recover)
+    [[ ${1:-} == robot || ${1:-} == perception ]] || { echo 'Specify robot or perception' >&2; exit 1; }
+    if [[ $action == outage ]]; then "${COMPOSE[@]}" pause "$1"; else "${COMPOSE[@]}" unpause "$1"; fi
+    ;;
+  down) "${COMPOSE[@]}" down "$@" ;;
+  reset) "${COMPOSE[@]}" down --volumes ;;
+  logs|ps|build) "${COMPOSE[@]}" "$action" "$@" ;;
+  *) echo 'Usage: mock/mockctl up|verify|verify-outage|status|seed|process NAME start|stop|kill|fault on|off [--perception]|outage MACHINE|recover MACHINE|logs|ps|down|reset' ;;
+esac

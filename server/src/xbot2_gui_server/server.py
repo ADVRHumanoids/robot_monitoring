@@ -157,16 +157,23 @@ class Xbot2WebServer(ServerBase):
         
         
         
-        # iterate over sockets (one per client)
-        for ws in clients:
-         
+        async def send(ws):
             try:
-                await ws.send_bytes(msg)  
-            except ConnectionResetError as e:
-                pass
-            except BaseException as e:
-                print(f'error: {e}')
-                
+                await asyncio.wait_for(ws.send_bytes(msg),
+                                       getattr(self, 'ws_send_timeout', 1.0))
+            except Exception:
+                # Remove failed/slow clients before another broadcast. Each
+                # client has its own send deadline, so healthy clients receive
+                # immediately even when another socket is stalled.
+                expired_clients.add(ws)
+                self.ws_clients.discard(ws)
+                self.ws_udp_tunnel.discard(ws)
+                try:
+                    await asyncio.wait_for(ws.close(), 1.0)
+                except Exception:
+                    pass
+
+        await asyncio.gather(*(send(ws) for ws in clients))
         return expired_clients
 
 
@@ -225,7 +232,11 @@ class Xbot2WebServer(ServerBase):
         self.udp_msg_seq += 1
         
         for addr in clients:
-            self.udp.sendto(msg, addr)
+            try:
+                self.udp.sendto(msg, addr)
+            except OSError:
+                self.udp_clients.discard(addr)
+                expired_clients.add(addr)
 
         return expired_clients
 
@@ -304,14 +315,16 @@ class Xbot2WebServer(ServerBase):
                     udp_to_remove.add(addr)
 
             # iterate over sockets (one per client)
-            for ws in self.ws_clients:
+            for ws in list(self.ws_clients):
                 
                 try:
-                    await ws.send_str(msg_str)  
+                    await asyncio.wait_for(ws.send_str(msg_str),
+                                           getattr(self, 'ws_send_timeout', 1.0))
                 except ConnectionResetError as e:
                     print(f'removing stale ws remote')
                     ws_to_remove.add(ws)
-                except BaseException as e:
+                except Exception as e:
+                    ws_to_remove.add(ws)
                     print(f'error: {e}')
             
             for ws in ws_to_remove:
@@ -326,8 +339,8 @@ class Xbot2WebServer(ServerBase):
                     pass
 
             for addr in udp_to_remove:
-                self.udp_clients.remove(addr)
-                del self.udp_clients_timeout[addr]
+                self.udp_clients.discard(addr)
+                self.udp_clients_timeout.pop(addr, None)
                     
 
             # periodic loop at 10 Hz
@@ -358,9 +371,11 @@ class Xbot2WebServer(ServerBase):
         self.ws_clients.add(ws)
         await self.log(f'new client connected (total is {len(self.ws_clients)})')
 
-        # start receiver task
-        await self.websocket_receiver(ws)
-
+        try:
+            await self.websocket_receiver(ws)
+        finally:
+            self.ws_clients.discard(ws)
+            self.ws_udp_tunnel.discard(ws)
         return ws
 
     
@@ -372,7 +387,7 @@ class Xbot2WebServer(ServerBase):
                 for wcoro in self.ws_callbacks:
                     try:
                         await wcoro(msg, 'ws', ws)
-                    except BaseException as e:
+                    except Exception as e:
                         print(f'[{wcoro.__func__.__qualname__}] error occurred: {e}')
             elif msg.type == aiohttp.WSMsgType.ERROR:
                 print('ws connection closed with exception %s' %

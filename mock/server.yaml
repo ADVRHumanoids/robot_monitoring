@@ -1,0 +1,11 @@
+launcher:
+  launcher_config: launcher.yaml
+  cache_path: /state/launcher-cache.yaml
+  status_timeout: 3
+  status_stale_after: 6
+  command_timeout: 45
+  watch_retry_delay: 0.5
+joint_states:
+  rate: 30
+plugin:
+  rate: 10

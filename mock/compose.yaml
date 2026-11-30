@@ -1,0 +1,59 @@
+name: xbot2-mock
+x-common: &common
+  image: xbot2-gui-mock:local
+  environment:
+    ROS_DOMAIN_ID: ${MOCK_ROS_DOMAIN_ID:-77}
+    ROS_LOCALHOST_ONLY: '0'
+  init: true
+  networks: [lab]
+services:
+  keys:
+    <<: *common
+    command: [keys]
+    volumes: [keys:/keys]
+  robot:
+    <<: *common
+    hostname: robot
+    command: [machine]
+    volumes: [keys:/keys:ro]
+    depends_on:
+      keys: {condition: service_completed_successfully}
+    healthcheck: &ssh-health
+      test: [CMD-SHELL, 'ssh-keyscan -T 1 localhost >/dev/null 2>&1']
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  perception:
+    <<: *common
+    hostname: perception
+    command: [machine]
+    volumes: [keys:/keys:ro]
+    depends_on:
+      keys: {condition: service_completed_successfully}
+    healthcheck: *ssh-health
+  gui:
+    <<: *common
+    build:
+      context: ..
+      dockerfile: mock/Dockerfile
+      additional_contexts:
+        concert_source: ${CONCERT_LAUNCHER_REPO:?Set CONCERT_LAUNCHER_REPO or use mock/mockctl}
+    command: [gui]
+    ports:
+      - '${MOCK_BIND:-127.0.0.1}:${MOCK_PORT:-18080}:8080'
+      - '${MOCK_BIND:-127.0.0.1}:${MOCK_PORT:-18080}:8080/udp'
+    volumes: [keys:/keys:ro, gui-state:/state]
+    depends_on:
+      robot: {condition: service_healthy}
+      perception: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, /opt/mock/control.py, health]
+      interval: 5s
+      timeout: 4s
+      start_period: 60s
+      retries: 12
+networks:
+  lab: {}
+volumes:
+  keys: {}
+  gui-state: {}

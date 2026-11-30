@@ -1,0 +1,16 @@
+services:
+  ssh-a:
+    volumes:
+      - ${GUI_TEST_STATE}:/test-keys:ro
+  ssh-b:
+    volumes:
+      - ${GUI_TEST_STATE}:/test-keys:ro
+  runner:
+    image: gui-launcher-test-runner
+    build:
+      context: ${GUI_REPO}
+      dockerfile: server/tests/integration/Dockerfile
+      args:
+        CONCERT_TEST_IMAGE: ${CONCERT_TEST_IMAGE}
+    volumes:
+      - ${GUI_TEST_STATE}:/test-keys:ro

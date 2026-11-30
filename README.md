@@ -1,3 +1,7 @@
+> **ROS 2 mock environment:** see [mock/README.md](mock/README.md) for a
+> Docker deployment with two SSH remote machines, mock robot ROS interfaces,
+> the web monitor, and end-to-end verification. Start with `mock/mockctl up`.
+
 # xbot2 System Launch Guide (Using Kyon Simulation Example)
 
 > **New read-only web monitor:** the mobile-first Vue client lives in [`web/`](web/README.md).

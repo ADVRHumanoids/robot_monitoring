@@ -85,11 +85,8 @@ class Launcher:
         self.srv.add_route('GET', f'/process/{{name}}/state',
                            self.process_state_handler, f'process_launcher_state_handler')
         
-        # init stdout throttling vars
-        self.proc_stdout_bytes = 0
-        self.proc_stdout_prev_time = 0
+        # stdout throttling, per process (see create_proc_printer)
         self.proc_stdout_max_kbps = 1000
-        self.proc_stdout_enabled = True
         self.proc_stdout_watch_retry_delay = float(
             config.get('watch_retry_delay', 1.0))
 
@@ -358,27 +355,30 @@ class Launcher:
 
         ansi_escape = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
 
+        # throttle window of this process only: a chatty process MUST NOT mute the others
+        window = {'start': 0.0, 'bytes': 0, 'enabled': True}
+
         @utils.print_exceptions
         async def printer(l: str):
-            
+
             pbmsg = generic_pb2.Message()
             pbmsg.process_output.name = process
             pbmsg.process_output.out = ansi_escape.sub('', l.strip())
 
             # throttle logic
-            if time.time() - self.proc_stdout_prev_time > 1.0:
-                self.proc_stdout_prev_time = time.time()
-                self.proc_stdout_bytes = 0
-                self.proc_stdout_enabled = True
-            
+            if time.time() - window['start'] > 1.0:
+                window['start'] = time.time()
+                window['bytes'] = 0
+                window['enabled'] = True
+
             # compute msg size over a 1 sec window
-            self.proc_stdout_bytes += len(l) + 80  # note: 80 bytes to account for json overhead
+            window['bytes'] += len(l) + 80  # note: 80 bytes to account for json overhead
 
             # too much data: send once, then skip for the rest of the window duration
-            if self.proc_stdout_bytes*8/1000 > self.proc_stdout_max_kbps:  # kbps -> Bps
-                if self.proc_stdout_enabled:
+            if window['bytes']*8/1000 > self.proc_stdout_max_kbps:  # kbps -> Bps
+                if window['enabled']:
                     pbmsg.process_output.out = f'[launcher] process exceeding max output bandwith (max_bw = {self.proc_stdout_max_kbps}) over a 1 sec window'
-                    self.proc_stdout_enabled = False
+                    window['enabled'] = False
                 else:
                     return
 

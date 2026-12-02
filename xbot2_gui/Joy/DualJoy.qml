@@ -4,8 +4,6 @@ import QtQuick.Controls
 import QtCore
 
 import Main
-import Video
-import "../Video/VideoStream.js" as VideoStream
 import "Joy.js" as Joy
 import Common
 import Font

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtCore
 
 Item {
 
@@ -14,6 +15,10 @@ Item {
     property bool drillMode: bar.currentItem.text === 'Blob'
     property alias armEE: motionTab.armEE
     property alias armEEOptions: motionTab.armEEOptions
+    property alias videoStreams: videoStreamCombo.model
+    readonly property string videoStream: videoStreamCombo.currentText
+
+    signal refreshVideoStreamsRequested()
     signal modeChanged()
 
     //
@@ -21,6 +26,12 @@ Item {
     implicitHeight: lay.implicitHeight
     implicitWidth: lay.implicitWidth
 
+
+    Settings {
+        id: settings
+        category: 'Drilling'
+        property string videoStream
+    }
 
     ColumnLayout {
 
@@ -61,12 +72,8 @@ Item {
 
             currentIndex: bar.currentIndex
 
-            anchors {
-                top: bar.bottom
-                bottom: parent.bottom
-                left: parent.left
-                right: parent.right
-            }
+            Layout.fillWidth: true
+            Layout.fillHeight: true
 
             MotionTab {
                 id: motionTab
@@ -78,6 +85,37 @@ Item {
 
             PatternTab {
                 id: patternTab
+            }
+        }
+
+        RowLayout {
+
+            Layout.fillWidth: true
+
+            Label {
+                text: 'Video'
+            }
+
+            ComboBox {
+                id: videoStreamCombo
+                Layout.fillWidth: true
+                onModelChanged: currentIndex = Math.max(0, find(settings.videoStream))
+                onActivated: settings.videoStream = currentText
+                // the stream name, not its whole rtsp url
+                displayText: currentText.split('/').pop()
+                // wide enough for the names, growing leftwards: the pane is on the window's right edge
+                popup.width: Math.max(width, 320)
+                popup.x: width - popup.width
+                delegate: ItemDelegate {
+                    required property string modelData
+                    width: ListView.view.width
+                    text: modelData.split('/').pop()
+                }
+            }
+
+            Button {
+                text: 'Refresh'
+                onClicked: root.refreshVideoStreamsRequested()
             }
         }
 

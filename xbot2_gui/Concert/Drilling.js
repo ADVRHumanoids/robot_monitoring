@@ -26,8 +26,9 @@ function abortDlillale() {
 
 function enableArmControl(active) {
 
+    // callers chain on the returned promise
     if(configPane.armEE === '') {
-        return
+        return Promise.resolve()
     }
 
     return client.doRequestAsync('POST',

@@ -4,8 +4,8 @@ import QtQuick.Controls
 import Qt.labs.settings
 
 import Main
-import Video
-import "../Video/VideoStream.js" as VideoStream
+import VideoMpegTs
+import "../VideoMpegTs/VideoStream.js" as VideoStream
 import Joy
 import Common
 import Font
@@ -23,9 +23,8 @@ Item {
 
     id: root
 
+    // RTSP stream of the mediamtx server on the robot, chosen in the control pane
     VideoStream {
-
-        property string videoStreamName: '/drill_blob_detector/annotated_image_raw/theora'
 
         id: video
 
@@ -33,20 +32,12 @@ Item {
 
         anchors.fill: parent
 
-        Connections {
-            target: client
-            function onTheoraPacketReceived(msg) {
-                if(msg.streamName === video.videoStreamName) {
-                    video.setTheoraPacket(msg)
-                }
-            }
-        }
+        source: configPane.videoStream
+    }
 
-        Component.onCompleted: {
-
-
-        }
-
+    function refreshVideoStreams() {
+        VideoStream.refreshNames([client.hostname],
+                                 (streams) => configPane.videoStreams = streams)
     }
 
     Pane {
@@ -125,6 +116,8 @@ Item {
 
         contentItem: DrillingControl {
             id: configPane
+
+            onRefreshVideoStreamsRequested: root.refreshVideoStreams()
 
             onMotionModeChanged: {
                 if(motionMode && motionTarget === 'Arm') {
@@ -230,7 +223,7 @@ Item {
     }
 
     onPageSelected: {
-        VideoStream.setStream(video.videoStreamName, video)
+        refreshVideoStreams()
         Logic.updateTaskNames()
     }
 

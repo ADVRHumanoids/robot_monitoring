@@ -99,8 +99,8 @@ class CartesianHandler:
 
         # call service
         srv_name = f'cartesian/{task_name}/get_cartesian_task_properties'
-        get_cartesian_task_properties = rospy.ServiceProxy(srv_name, GetCartesianTaskInfo)
-        res = await utils.to_thread(get_cartesian_task_properties)
+        get_cartesian_task_properties = ros_handle.create_client(GetCartesianTaskInfo, srv_name)
+        res = await ros_handle.call(get_cartesian_task_properties, 1.0)
 
         return web.Response(text=json.dumps(
             {
@@ -135,11 +135,8 @@ class CartesianHandler:
         control_mode = body['control_mode']
 
         # call service
-        ctrl_mode_srv_name = rospy.resolve_name(f'cartesian/{task_name}/set_control_mode')
-        ctrl_mode_srv = rospy.ServiceProxy(ctrl_mode_srv_name, service_class=SetControlMode)
-        req = SetControlModeRequest()
-        req.ctrl_mode = control_mode
-        res = await utils.to_thread(ctrl_mode_srv, req)
+        ctrl_mode_srv = ros_handle.create_client(SetControlMode, f'cartesian/{task_name}/set_control_mode')
+        res = await ros_handle.call(ctrl_mode_srv, 1.0, ctrl_mode=control_mode)
 
         # respond to client
         return web.Response(text=json.dumps(
@@ -172,7 +169,7 @@ class CartesianHandler:
                 return
             TopicType = Twist
         else:
-            topic_name = rospy.resolve_name(f'cartesian/{task_name}/velocity_reference')
+            topic_name = f'/cartesian/{task_name}/velocity_reference'
             TopicType = TwistStamped
 
         if self.vref_pub is None or self.vref_pub.topic_name != topic_name:
@@ -187,7 +184,7 @@ class CartesianHandler:
         rosmsg = TopicType()
 
         if TopicType is TwistStamped:
-            rosmsg.header.stamp = ros_handle.now()
+            rosmsg.header.stamp = ros_handle.now().to_msg()
             rosmsg.header.frame_id = task_name
             twist = rosmsg.twist
         else:

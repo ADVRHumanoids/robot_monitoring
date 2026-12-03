@@ -31,8 +31,6 @@ Item {
         z: -1
 
         anchors.fill: parent
-
-        source: configPane.videoStream
     }
 
     function refreshVideoStreams() {
@@ -118,6 +116,9 @@ Item {
             id: configPane
 
             onRefreshVideoStreamsRequested: root.refreshVideoStreams()
+
+            // assigned, not bound: VideoStream.restart() writes the aliased player source, dropping a binding
+            onVideoStreamChanged: video.source = videoStream
 
             onMotionModeChanged: {
                 if(motionMode && motionTarget === 'Arm') {

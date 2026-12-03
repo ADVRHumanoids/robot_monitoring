@@ -16,7 +16,8 @@ Item {
     property alias armEE: motionTab.armEE
     property alias armEEOptions: motionTab.armEEOptions
     property alias videoStreams: videoStreamCombo.model
-    readonly property string videoStream: videoStreamCombo.currentText
+    // from model and index: currentText does not notify when a new model keeps the current index
+    readonly property string videoStream: videoStreamCombo.model?.[videoStreamCombo.currentIndex] ?? ''
 
     signal refreshVideoStreamsRequested()
     signal modeChanged()

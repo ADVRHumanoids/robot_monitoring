@@ -38,7 +38,7 @@ if(NOT EMSCRIPTEN AND NOT ANDROID)
     )
 endif()
 
-qt_standard_project_setup(REQUIRES 6.9)
+qt_standard_project_setup(REQUIRES 6.10)
 
 ## ui main
 qt_add_executable(xbot2_gui main.cpp)
@@ -135,6 +135,8 @@ add_subdirectory(TestThings)
 add_subdirectory(Joy)
 
 add_subdirectory(Video)
+
+add_subdirectory(VideoMpegTs)
 
 add_subdirectory(ViewerQuick3D)
 

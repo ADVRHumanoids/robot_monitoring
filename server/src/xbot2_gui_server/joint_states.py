@@ -7,11 +7,13 @@ import math
 import time
 import numpy as np
 
+# ros handle
+from . import ros_utils
+ros_handle : ros_utils.RosWrapper = ros_utils.ros_handle
 
-import rospy 
-from sensor_msgs.msg import JointState as StdJointState
 from xbot_msgs.msg import JointState, Fault, JointCommand, CustomState
-from std_msgs.msg import Float32
+from sensor_msgs.msg import JointState as StdJointState
+from std_msgs.msg import Float32, String
 from urdf_parser_py import urdf as urdf_parser
 
 from .server import ServerBase
@@ -45,11 +47,13 @@ class JointStateHandler:
         self.srv.add_route('GET', '/joint_states/urdf', self.get_urdf_handler, 'get_urdf')
         self.srv.add_route('GET', '/joint_states/connected', self.robot_connected_handler, 'get_connected')
         self.srv.add_route('PUT', '/joint_command/goto/{joint_name}', self.command_handler, 'command')
+        self.srv.add_route('POST', '/joint_command/motor_ctrl/{joint_name}', self.motor_ctrl_handler, 'motor_ctrl')
+        self.srv.add_route('POST', '/joint_command/brake_ctrl/{joint_name}', self.brake_ctrl_handler, 'brake_ctrl')
         self.srv.add_route('POST', '/joint_command/goto/stop', self.stop_handler, 'stop')
         
         # joint state subscriber
-        self.js_sub = rospy.Subscriber('xbotcore/joint_states', JointState, self.on_js_recv, queue_size=1)
-        self.fault_sub = rospy.Subscriber('xbotcore/fault', Fault, self.on_fault_recv, queue_size=20)
+        self.js_sub = ros_handle.create_subscription(JointState, 'xbotcore/joint_states', self.on_js_recv, queue_size=1, best_effort=True)
+        self.fault_sub = ros_handle.create_subscription(Fault, 'xbotcore/fault', self.on_fault_recv, queue_size=20)
         self.msg = None
         self.last_js_msg = None
         self.fault = None
@@ -58,12 +62,12 @@ class JointStateHandler:
         # temperatures
         self.mot_temp = None
         self.dri_temp = None
-        self.mot_temp_sub = rospy.Subscriber('xbotcore/temperature_motor', CustomState, self.on_mot_temp_recv, queue_size=1)
-        self.dri_temp_sub = rospy.Subscriber('xbotcore/temperature_driver', CustomState, self.on_dri_temp_recv, queue_size=1)
+        self.mot_temp_sub = ros_handle.create_subscription(CustomState, 'xbotcore/temperature_motor', self.on_mot_temp_recv, queue_size=1)
+        self.dri_temp_sub = ros_handle.create_subscription(CustomState, 'xbotcore/temperature_driver', self.on_dri_temp_recv, queue_size=1)
 
         # vbatt iload
-        self.vbatt_sub = rospy.Subscriber('xbotcore/vbatt', Float32, self.on_vbatt_recv, queue_size=1)
-        self.iload_sub = rospy.Subscriber('xbotcore/iload', Float32, self.on_iload_recv, queue_size=1)
+        self.vbatt_sub = ros_handle.create_subscription(Float32, 'xbotcore/vbatt', self.on_vbatt_recv, queue_size=1)
+        self.iload_sub = ros_handle.create_subscription(Float32, 'xbotcore/iload', self.on_iload_recv, queue_size=1)
         self.vbatt = 0
         self.iload = 0
 
@@ -73,7 +77,7 @@ class JointStateHandler:
         self.js_to_aux_id = []
                     
         # command publisher
-        self.cmd_pub = rospy.Publisher('xbotcore/command', JointCommand, queue_size=1)
+        self.cmd_pub = ros_handle.create_publisher(JointCommand, 'xbotcore/command', queue_size=1)
         self.cmd_busy = False
         self.cmd_guard = JointStateHandler.CommandGuard(self.command_acquire, self.command_release)
         self.cmd_should_stop = True
@@ -116,7 +120,7 @@ class JointStateHandler:
     @utils.handle_exceptions
     async def get_urdf_handler(self, request: web.Request):
         print('retrieving robot description..')
-        urdf = rospy.get_param('xbotcore/robot_description', default='')
+        urdf = ros_handle.get_urdf()
         urdf = urdf.replace('<texture/>', '')
         return web.Response(text=json.dumps({'urdf': urdf}))
     
@@ -128,6 +132,7 @@ class JointStateHandler:
             if self.msg is not None:
                 return web.Response(text=json.dumps({'response': True}))
             await asyncio.sleep(0.01)
+        print(self.msg)
         return web.Response(text=json.dumps({'response': False}))
         
 
@@ -154,26 +159,27 @@ class JointStateHandler:
         # aux
         self.aux_map = dict()
         self.aux_subs = []
-        for tname, ttype in rospy.get_published_topics():
+        for tname, ttype in ros_handle.get_topic_names_and_types():
             tname: str = tname
             if ttype == 'xbot_msgs/CustomState' and 'aux/' in tname:
                 aux_type_name = 'aux/' + tname[tname.find('aux/')+4:]
                 self.aux_map[aux_type_name] = list()
                 cb = functools.partial(self.on_aux_recv, aux=self.aux_map[aux_type_name])
-                sub = rospy.Subscriber(tname, CustomState, cb, queue_size=10)
+                sub = ros_handle.create_subscription(CustomState, tname, cb, queue_size=10)
                 self.aux_subs.append(sub)
 
         # get urdf
         print('retrieving robot description..')
-        urdf = rospy.get_param('xbotcore/robot_description', default='')
-        urdf = urdf.replace('<texture/>', '')
-        if len(urdf) == 0:
+        urdf = ros_handle.get_urdf()
+        if urdf is None:
             joint_info['message'] = 'unable to get robot description'
             joint_info['success'] = False
             return web.Response(text=json.dumps(joint_info))
 
+        # santize
+        urdf = urdf.replace('<texture/>', '')
+
         # parse urdf
-        print('parsing urdf..')
         model = urdf_parser.Robot.from_xml_string(urdf)
 
         # read joint limits from urdf
@@ -184,11 +190,19 @@ class JointStateHandler:
 
         # todo: handle undefined limits
         for jn in js_msg['name']:
-            joint = model.joint_map[jn]
-            joint_info['qmin'].append(joint.limit.lower)
-            joint_info['qmax'].append(joint.limit.upper)
-            joint_info['vmax'].append(joint.limit.velocity)
-            joint_info['taumax'].append(joint.limit.effort)
+            try:
+                joint = model.joint_map[jn]
+                joint_info['qmin'].append(joint.limit.lower)
+                joint_info['qmax'].append(joint.limit.upper)
+                joint_info['vmax'].append(joint.limit.velocity)
+                joint_info['taumax'].append(joint.limit.effort)
+            except KeyError:
+                joint_info['qmin'].append(-1)
+                joint_info['qmax'].append(1)
+                joint_info['vmax'].append(0)
+                joint_info['taumax'].append(0)
+
+            
 
         print('done!')
 
@@ -199,7 +213,7 @@ class JointStateHandler:
     async def get_grippers_handler(self, req: web.Request):
 
         # get topic names from ros master
-        topic_name_type_list = await utils.to_thread(rospy.get_published_topics)
+        topic_name_type_list = ros_handle.get_topic_names_and_types()
 
         # filter /xbotcore/gripper/GRIPPERNAME/state
         gripper_names = set()
@@ -216,9 +230,10 @@ class JointStateHandler:
             state = f'xbotcore/gripper/{gname}/state'
             cmd = f'xbotcore/gripper/{gname}/command'
             self.gripper_state_msg[gname] = None
-            self.gripper_state_sub[gname] = rospy.Subscriber(state, StdJointState, 
-                self.on_gripper_state_recv, gname, queue_size=1)
-            self.gripper_cmd_pub[gname] = rospy.Publisher(cmd, StdJointState, queue_size=1)
+            self.gripper_state_sub[gname] = ros_handle.create_subscription(
+                StdJointState, state, functools.partial(self.on_gripper_state_recv, gname=gname), queue_size=1
+            )
+            self.gripper_cmd_pub[gname] = ros_handle.create_publisher(StdJointState, cmd, queue_size=1)
             print(f'connecting to gripper {gname}...')
             
         
@@ -231,72 +246,70 @@ class JointStateHandler:
 
         return web.Response(text=json.dumps(res))
             
+    
+
+    async def run_loop(self):
+
+        # broadcast fault
+        if self.fault is not None:
+            fault_msg = dict()
+            fault_msg['type'] = 'joint_fault'
+            fault_msg['name'] = self.fault.name
+            fault_msg['fault'] = self.fault.fault
+            self.fault = None
+            await self.srv.ws_send_to_all(json.dumps(fault_msg))
+
+        # check js received
+        if self.msg is None:
+            return
+        
+        # pb js
+        # TBD aux support
+        msgpb = generic_pb2.Message()
+        msgpb.jointstate.linkPos.extend(self.msg.link_position)
+        msgpb.jointstate.motPos.extend(self.msg.motor_position)
+        msgpb.jointstate.motVel.extend(self.msg.motor_velocity)
+        msgpb.jointstate.velRef.extend(self.msg.velocity_reference)
+        msgpb.jointstate.torRef.extend(self.msg.effort_reference)
+        msgpb.jointstate.tor.extend(self.msg.effort)
+        msgpb.jointstate.posRef.extend(self.msg.position_reference)
+        msgpb.jointstate.k.extend(self.msg.stiffness)
+        msgpb.jointstate.d.extend(self.msg.damping)
+        msgpb.jointstate.motorTemp.extend(self.msg.temperature_motor)
+        msgpb.jointstate.driverTemp.extend(self.msg.temperature_driver)
+        msgpb.jointstate.vbatt = self.vbatt
+        msgpb.jointstate.ibatt = self.iload
+        msgpb.jointstate.motTor.extend(self.msg.motor_effort)
+        msgpb.jointstate.motorStatus.extend(self.msg.motor_status)
+        msgpb.jointstate.brakeStatus.extend(self.msg.brake_status)
+        await self.srv.udp_send_to_all(msgpb)
+        
+
+        # clear to avoid sending duplicates
+        self.msg = None
+        for v in self.aux_map.values():
+            v.clear()
+
+        # grippers
+        for gname, gmsg in self.gripper_state_msg.items():
+            if gmsg is None:
+                continue 
+            gmsg = {
+                'type': 'gripper_state',
+                'q': gmsg.position[0],
+                'tau': gmsg.effort
+            }
+            await self.srv.ws_send_to_all(json.dumps(gmsg))
+            self.gripper_state_msg[gname] = None
+
 
     async def run(self):
 
-        t0 = time.time()
+        async def log_error(msg: str):
+            await self.srv.log(sev=2)
 
-        while True:
-            
-            # sync loop at given rate
-            tnow = time.time()
-            await asyncio.sleep(1./self.rate - (tnow - t0))
-            t0 = tnow
-
-            # broadcast fault
-            if self.fault is not None:
-                fault_msg = dict()
-                fault_msg['type'] = 'joint_fault'
-                fault_msg['name'] = self.fault.name
-                fault_msg['fault'] = self.fault.fault
-                self.fault = None
-                await self.srv.ws_send_to_all(json.dumps(fault_msg))
-
-            # check js received
-            if self.msg is None:
-                continue
-
-            # pb js
-            # TBD aux support
-            try:
-                msgpb = generic_pb2.Message()
-                msgpb.jointstate.linkPos.extend(self.msg.link_position)
-                msgpb.jointstate.motPos.extend(self.msg.motor_position)
-                msgpb.jointstate.motVel.extend(self.msg.motor_velocity)
-                msgpb.jointstate.velRef.extend(self.msg.velocity_reference)
-                msgpb.jointstate.torRef.extend(self.msg.effort_reference)
-                msgpb.jointstate.tor.extend(self.msg.effort)
-                msgpb.jointstate.posRef.extend(self.msg.position_reference)
-                msgpb.jointstate.k.extend(self.msg.stiffness)
-                msgpb.jointstate.d.extend(self.msg.damping)
-                msgpb.jointstate.motorTemp.extend(self.msg.temperature_motor)
-                msgpb.jointstate.driverTemp.extend(self.msg.temperature_driver)
-                msgpb.jointstate.vbatt = self.vbatt
-                msgpb.jointstate.ibatt = self.iload
-                await self.srv.udp_send_to_all(msgpb)
-            except Exception as e:
-                # print traceback  
-                import traceback
-                traceback.print_exc()
-                
-
-            # clear to avoid sending duplicates
-            self.msg = None
-            for v in self.aux_map.values():
-                v.clear()
-
-            # grippers
-            for gname, gmsg in self.gripper_state_msg.items():
-                if gmsg is None:
-                    continue 
-                gmsg = {
-                    'type': 'gripper_state',
-                    'q': gmsg.position[0],
-                    'tau': gmsg.effort
-                }
-                await self.srv.ws_send_to_all(json.dumps(gmsg))
-                self.gripper_state_msg[gname] = None
-
+        await utils.sync_loop(self.run_loop, dt=1./self.rate, on_exception=log_error)()
+          
     
     def command_acquire(self):
         if self.cmd_busy:
@@ -330,7 +343,7 @@ class JointStateHandler:
                 ctrl = 'Position'
             joint_name = req.match_info['joint_name'].split(';')
 
-            time = rospy.Time.now()
+            time = ros_handle.now()
             t0 = time
             dt = 0.01
             jidx = [self.last_js_msg.name.index(jn) for jn in joint_name]
@@ -365,7 +378,7 @@ class JointStateHandler:
                     msg.damping = qref.tolist()
                 self.cmd_pub.publish(msg)
                 await asyncio.sleep(dt)
-                time = rospy.Time.now()
+                time = ros_handle.now()
 
             if self.cmd_should_stop:
                 print('trj stopped!')
@@ -389,6 +402,35 @@ class JointStateHandler:
     async def stop_handler(self, req: web.Request):
         self.cmd_should_stop = True 
         return web.Response(text='["ok"]')
+    
+
+    @utils.handle_exceptions
+    async def motor_ctrl_handler(self, req: web.Request):
+        from xbot_msgs.srv import SetBoolList
+        joint_name = req.match_info['joint_name'].split(';')
+        ctrl = req.rel_url.query['ctrl']
+        if ctrl not in ('start', 'stop'):
+            raise ValueError(f'invalid ctrl {ctrl}')
+        start_flag = ctrl == 'start'
+        start_flag = [start_flag for _ in joint_name]
+        srv = ros_handle.create_client(SetBoolList, '/xbotcore/motor_ctrl')
+        res = await ros_handle.call(srv, timeout_sec=1.0, name=joint_name, request=start_flag)
+        return web.json_response(dict(success=res.success, message=res.message))
+
+
+    @utils.handle_exceptions
+    async def brake_ctrl_handler(self, req: web.Request):
+
+        from xbot_msgs.srv import SetBoolList
+        joint_name = req.match_info['joint_name'].split(';')
+        ctrl = req.rel_url.query['ctrl']
+        if ctrl not in ('engage', 'release'):
+            raise ValueError(f'invalid ctrl {ctrl}')
+        engage_flag = ctrl == 'engage'
+        engage_flag = [engage_flag for _ in joint_name]
+        srv = ros_handle.create_client(SetBoolList, '/xbotcore/brake_ctrl')
+        res = await ros_handle.call(srv, timeout_sec=1.0, name=joint_name, request=engage_flag)
+        return web.json_response(dict(success=res.success, message=res.message))
             
 
     def on_js_recv(self, msg: JointState):
@@ -418,7 +460,6 @@ class JointStateHandler:
 
     def js_msg_to_dict(self, msg: JointState):
         js_msg_dict = dict()
-        js_msg_dict['type'] = 'joint_states'
         js_msg_dict['name'] = msg.name
         js_msg_dict['posRef'] = msg.position_reference
         js_msg_dict['motPos'] = msg.motor_position
@@ -432,12 +473,18 @@ class JointStateHandler:
         js_msg_dict['driverTemp'] = msg.temperature_driver if self.dri_temp is None else self.dri_temp.value
         js_msg_dict['k'] = msg.stiffness
         js_msg_dict['d'] = msg.damping
-        js_msg_dict['stamp'] = msg.header.stamp.to_sec()
+
+        for k, v in js_msg_dict.items():
+            js_msg_dict[k] = list(v)
+
+        js_msg_dict['type'] = 'joint_states'
+        js_msg_dict['stamp'] = ros_handle.timestamp_to_sec(msg.header.stamp)
         js_msg_dict['aux_types'] = []
         for k, v in self.aux_map.items():
             if len(v) > 0:
                 js_msg_dict[k] = [None if ai < 0 or math.isnan(v[ai]) else v[ai] for ai in self.js_to_aux_id]
                 js_msg_dict['aux_types'].append(k)
+        
         return js_msg_dict
 
 

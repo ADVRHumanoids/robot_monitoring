@@ -48,7 +48,7 @@ class ServerBase:
     def add_route(self, method, path, handler, name):
         raise NotImplementedError
 
-    def schedule_task(self, task):
+    def schedule_task(self, task) -> asyncio.Task:
         raise NotImplementedError
     
     async def log(self, txt, sev=0):
@@ -98,6 +98,16 @@ class Xbot2WebServer(ServerBase):
         if os.path.exists(webui_path):
             self.app.add_routes([web.static('/webui', webui_path)])
 
+        # The Vue application is built by ``web/npm run build:server`` directly
+        # into this package directory. Keeping the compiled files beside the
+        # Python package means Node.js is not needed on the deployed robot.
+        monitor_path = os.path.abspath(os.path.dirname(__file__)) + '/monitor'
+        if os.path.exists(monitor_path):
+            self.monitor_path = monitor_path
+            self.app.router.add_get('/monitor', self.monitor_redirect_handler, name='monitor')
+            self.app.router.add_get('/monitor/', self.monitor_index_handler, name='monitor_index')
+            self.app.add_routes([web.static('/monitor', monitor_path)])
+
     
     def add_route(self, method, path, handler, name):
         try:
@@ -107,7 +117,7 @@ class Xbot2WebServer(ServerBase):
 
     
     def schedule_task(self, task):
-        self.loop.create_task(task)
+        return self.loop.create_task(task)
 
     
     def register_ws_coroutine(self, callback):
@@ -118,11 +128,13 @@ class Xbot2WebServer(ServerBase):
 
         if clients is None:
             clients = self.ws_clients
-        else:
-            clients = set(clients) & self.ws_clients
+            
+        expired_clients = set(ws for ws in clients if ws not in self.ws_clients)
+        
+        clients = set(clients) & self.ws_clients
             
         if len(clients) == 0:
-            return
+            return expired_clients
 
         # wrap with protobuf if needed
         pbmsg = generic_pb2.Message()
@@ -143,7 +155,7 @@ class Xbot2WebServer(ServerBase):
         
         # print(f'sending ws message size {len(msg)} to {len(clients)} clients')
         
-        expired_clients = set(ws for ws in clients if ws not in self.ws_clients)
+        
         
         # iterate over sockets (one per client)
         for ws in clients:
@@ -190,29 +202,28 @@ class Xbot2WebServer(ServerBase):
         # here we have a protobuf message
 
         # tunnel udp via ws for wasm clients
-        # await self.ws_send_to_all(pbmsg, self.ws_udp_tunnel)
+        await self.ws_send_to_all(pbmsg, self.ws_udp_tunnel)
         
         # send udp to normal clients
         if self.udp is None:
             return False
         
+        # compute expired clients and alive clients
         if clients is None:
             clients = self.udp_clients
-        else:
-            clients = set(clients) & self.udp_clients
+            
+        expired_clients = set(addr for addr in clients if addr not in self.udp_clients)
+        
+        clients = set(clients) & self.udp_clients
 
         if len(clients) == 0:
-            return
+            return expired_clients
         
         # set sequence number and serialize msg to bytes
         pbmsg.seq = self.udp_msg_seq
         msg = pbmsg.SerializeToString()
         self.udp_msg_seq += 1
         
-        # print(f'sending udp message size {len(msg)} to {len(clients)} clients')
-        
-        expired_clients = set(addr for addr in clients if addr not in self.udp_clients)
-
         for addr in clients:
             self.udp.sendto(msg, addr)
 
@@ -325,7 +336,15 @@ class Xbot2WebServer(ServerBase):
 
     # root handler serves html for web app
     async def root_handler(self, request):
-        return aiohttp.web.HTTPFound('/webui/xbot2_gui.html')
+        raise aiohttp.web.HTTPFound('/monitor/')
+
+
+    async def monitor_redirect_handler(self, request):
+        raise aiohttp.web.HTTPFound('/monitor/')
+
+
+    async def monitor_index_handler(self, request):
+        return aiohttp.web.FileResponse(os.path.join(self.monitor_path, 'index.html'))
 
    
     # websocket handler
@@ -396,6 +415,7 @@ class Xbot2WebServer(ServerBase):
         return web.Response(text=json.dumps(
             {
                 'success': True,
+                'message': f'server udp port is {port}',
                 'port': port
             }
         ))

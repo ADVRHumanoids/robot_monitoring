@@ -67,6 +67,7 @@ def print_exceptions(func):
             traceback.print_exc()
     return async_wrapper
 
+
 def sync_loop(func, dt, on_exception=print):
 
     # @functools.wraps(func)

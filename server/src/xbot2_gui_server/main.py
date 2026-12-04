@@ -7,33 +7,30 @@ import yaml, json
 import time
 import sys
 import importlib
-import rospy
 import logging
 import argparse
 from aiohttp import web
 import asyncio
 
+from . import ros_utils
+
 def main():
+
+    default_config_path = os.environ.get('XBOT2_GUI_SERVER_CONFIG', None)
+    default_port = int(os.environ.get('XBOT2_GUI_SERVER_PORT', 8080))
 
     # cli
     parser = argparse.ArgumentParser(description='A modern UI for the Xbot2 framework, written in Qt6 / QML')
-    parser.add_argument('config', type=str, nargs='?', help='path to config file')
-    parser.add_argument('--port', '-p', type=int, default=8080, help='port for the UI server (it must be available on both TCP and UDP)')
+    parser.add_argument('config', type=str, default=default_config_path, help=f'path to config file (yaml); defaults to XBOT2_GUI_SERVER_CONFIG environment variable (default: {default_config_path})', nargs='?')
+    parser.add_argument('--port', '-p', type=int, default=default_port, help='port for the UI server (it must be available on both TCP and UDP)')
     args = parser.parse_args()
 
     # set verbose logging level
-    logging.basicConfig(level=logging.INFO, force=True)
+    logging.basicConfig(level=logging.DEBUG, force=True)
 
-    while True:
-        try:
-            print('waiting for ros master')
-            rospy.get_master().getPid()
-            break
-        except Exception as e:
-            time.sleep(1.0)
-
-    # init rospy node
-    rospy.init_node('xbot2_gui_server', disable_signals=True)
+    while not ros_utils.RosWrapper.master_alive():
+        print('waiting for ros master')
+        time.sleep(1.0)
     
     # load config
     if args.config:
@@ -47,13 +44,19 @@ def main():
     srv = Xbot2WebServer()
     srv.cfgpath = cfgpath
 
+   
+
     # load default extensions
     extensions = []
 
     # task that load all extensions after waiting for ros master
     async def load_extensions():
 
-        
+        # load ros
+        ros_utils.ros_handle = ros_utils.RosWrapper()
+
+        # spin ros callbacks
+        srv.schedule_task(ros_utils.ros_handle.spin_node())
 
         module_list = [
             'xbot2_gui_server.joint_states'
@@ -91,7 +94,7 @@ def main():
             ('xbot2_gui_server.joint_states', 'JointStateHandler'),
             ('xbot2_gui_server.joint_device', 'JointDeviceHandler'),
             ('xbot2_gui_server.plugin', 'PluginHandler'),
-            ('xbot2_gui_server.theora_video', 'TheoraVideoHandler'),
+            ('xbot2_gui_server.mpeg_ts_video', 'MpegTsVideoHandler'),
             ('xbot2_gui_server.launcher', 'Launcher'),
             ('xbot2_gui_server.cartesian', 'CartesianHandler'),
             # ('xbot2_gui_server.speech', 'SpeechHandler'),
@@ -99,9 +102,12 @@ def main():
             # ('xbot2_gui_server.concert', 'ConcertHandler'),
             ('xbot2_gui_server.ecat', 'EcatHandler'),
             ('xbot2_gui_server.horizon', 'HorizonHandler'),
-            ('xbot2_gui_server.dashboard', 'DashboardHandler'),
+            #('xbot2_gui_server.dashboard', 'DashboardHandler'),
             ('xbot2_gui_server.parameters', 'ParameterHandler'),
-            ('xbot2_gui_server.pointcloud', 'PointCloudHandler')
+            # ROS1-only (rospy/tf); needs a ROS2 port before enabling
+            #('xbot2_gui_server.pointcloud', 'PointCloudHandler'),
+            ('xbot2_gui_server.diagnostics', 'DiagnosticsHandler'),
+            ('xbot2_gui_server.server_stats', 'ServerStatisticsHandler')
         ]
 
         # load extensions
@@ -134,4 +140,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

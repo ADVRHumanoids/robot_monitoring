@@ -1,12 +1,16 @@
 import asyncio
 from aiohttp import web
 import json
+import zmq
 
-import rospy
+# ros handle
+from . import ros_utils
+ros_handle : ros_utils.RosWrapper = ros_utils.ros_handle
+
 from std_srvs.srv import SetBool, Trigger
 from geometry_msgs.msg import TwistStamped, Twist
 try:
-    from cartesian_interface.srv import SetControlMode, SetControlModeRequest, GetTaskList, GetCartesianTaskInfo
+    from cartesian_interface_ros.srv import SetControlMode, GetTaskList, GetCartesianTaskInfo
 except ModuleNotFoundError:
     pass
 
@@ -20,7 +24,6 @@ class CartesianHandler:
 
         # config
         self.rate = config.get('rate', 10.0)
-        self.cmd_vel_topics = config.get('cmd_vel_topics', [])
 
         # save server object, register our handlers
         self.srv = srv
@@ -38,24 +41,41 @@ class CartesianHandler:
 
         # vel ref pub
         self.vref_pub = None
+        
+        # zmq publisher
+        zmq_pub_remote = config.get('zmq_pub_remote', None)
+        self.cmd_socket = None
+        if zmq_pub_remote is not None:
+            print('zmq_pub_remote=', zmq_pub_remote)
+            context = zmq.Context()
+            self.cmd_socket = context.socket(zmq.PUB)
+            self.cmd_socket.connect(zmq_pub_remote)
 
     
     @utils.handle_exceptions
     async def cartesian_get_task_list_handler(self, request):
+
+        res = GetTaskList.Response()
         
         # get cartesio tasks
         try:
-            get_task_list = rospy.ServiceProxy('cartesian/get_task_list', GetTaskList)
-            res = await utils.to_thread(get_task_list)
-        except:
-            class DummyResponse:
-                def __init__(self) -> None:
-                    self.names = []
-                    self.types = []
-            res = DummyResponse()
+            get_task_list = ros_handle.create_client(GetTaskList, 'cartesian/get_task_list')
+            res = await ros_handle.call(get_task_list, 0.2)
+            print(res)
+        except TimeoutError:
+            pass
 
-         # get topic names from ros master
-        for tname in self.cmd_vel_topics:
+        # get topic names from ros master
+        topic_name_type_list = ros_handle.get_topic_names_and_types()
+
+        # filter those with nice type
+        twist_topics = list()
+        for tname, ttypes in topic_name_type_list:
+            if 'geometry_msgs/msg/Twist' in ttypes or 'geometry_msgs/Twist' == ttypes:
+                twist_topics.append(tname)
+
+        # get topic names from ros master
+        for tname in twist_topics:
             res.names.append(tname)
             res.types.append('SimpleTopic')
 
@@ -146,36 +166,40 @@ class CartesianHandler:
         simple_topic_prefix = '[simple topic] '
         if task_name.startswith(simple_topic_prefix):
             topic_name = task_name[len(simple_topic_prefix):]
+            if self.cmd_socket and topic_name == 'ZMQ':
+                print('send to zmq', msg)
+                self.cmd_socket.send_json(msg)
+                return
             TopicType = Twist
         else:
             topic_name = rospy.resolve_name(f'cartesian/{task_name}/velocity_reference')
             TopicType = TwistStamped
 
-        if self.vref_pub is None or self.vref_pub.resolved_name != topic_name:
+        if self.vref_pub is None or self.vref_pub.topic_name != topic_name:
             try:
                 print(f'unregistering {self.vref_pub.name}')
             except:
                 pass
             print(f'advertising {topic_name}')
-            self.vref_pub = rospy.Publisher(topic_name, TopicType, queue_size=1)
+            self.vref_pub = ros_handle.create_publisher(TopicType, topic_name, queue_size=1)
 
 
         rosmsg = TopicType()
 
         if TopicType is TwistStamped:
-            rosmsg.header.stamp = rospy.Time.now()
+            rosmsg.header.stamp = ros_handle.now()
             rosmsg.header.frame_id = task_name
             twist = rosmsg.twist
         else:
             twist = rosmsg
 
         vref = msg['vref']
-        twist.linear.x = vref[0]
-        twist.linear.y = vref[1]
-        twist.linear.z = vref[2]
-        twist.angular.x = vref[3]
-        twist.angular.y = vref[4]
-        twist.angular.z = vref[5]
+        twist.linear.x = float(vref[0])
+        twist.linear.y = float(vref[1])
+        twist.linear.z = float(vref[2])
+        twist.angular.x = float(vref[3])
+        twist.angular.y = float(vref[4])
+        twist.angular.z = float(vref[5])
 
         self.vref_pub.publish(rosmsg)
 

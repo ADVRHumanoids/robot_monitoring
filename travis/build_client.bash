@@ -14,8 +14,24 @@ fi
 rm -rf build_output && mkdir build_output
 rm -rf travis/docker/context && mkdir -p travis/docker/context/robot_monitoring
 
-# copy whole repo into docker context
-cp -r * travis/docker/context/robot_monitoring || true
+# copy the repo sources into the docker context, leaving out build products,
+# dependency folders and the previous docker context (which lives inside travis/
+# and would otherwise be copied recursively); top-level dotfiles (.git, ...) are
+# skipped as well
+tar -c \
+    --exclude='./.*' \
+    --exclude='./build' \
+    --exclude='./build_output' \
+    --exclude='./travis/docker/context' \
+    --exclude='./travis/build_output' \
+    --exclude='./travis/travis' \
+    --exclude='./server/build' \
+    --exclude='./server/dist' \
+    --exclude='*.egg-info' \
+    --exclude='node_modules' \
+    --exclude='__pycache__' \
+    --exclude='CMakeLists.txt.user' \
+    . | tar -x -C travis/docker/context/robot_monitoring
 
 # build docker image
 docker build travis/docker -t travis_build_image

@@ -34,7 +34,12 @@ ScrollView {
 
                 function onLevelChanged() {
 
-                    // plot audio level
+                    // plot audio level (while the chart exists, i.e. is shown)
+
+                    let plot = plotLoader.item
+                    if(!plot) {
+                        return
+                    }
 
                     if(plot.levelTimeSeries === undefined) {
                         plot.levelTimeSeries = plot.addSeries('level', {}, false)
@@ -64,10 +69,17 @@ ScrollView {
             text: `Audio Level (${AudioBroadcaster.level.toFixed(2)})`
         }
 
-        Plotter {
+        // Qt Graphs needs a window: build the chart only while this page is shown
+        // (inside a closed drawer it has none: "window doesn't exist")
+        Loader {
+
+            id: plotLoader
+            Layout.fillWidth: true
+            active: visible
+
+            sourceComponent: Plotter {
 
             id: plot
-            Layout.fillWidth: true
 
             plotterLegend: plotterLegend
 
@@ -92,6 +104,7 @@ ScrollView {
                 visible:false
             }
 
+            }
         }
     }
 

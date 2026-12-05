@@ -440,6 +440,12 @@ Shape {
     }
 
     function calc() {
+        // size changes can reach an item that is being destroyed (e.g. its loader
+        // switched): its context is gone and so are the JS globals (Math, console)
+        if(typeof Math === 'undefined') {
+            return
+        }
+
         var movedLine1 = moveLine(path.__width / 2, 0, 0, path.__height)
         var movedLine2 = moveLine(path.__width, path.__height, path.__width / 2, 0)
         var movedLine3 = moveLine(0, path.__height, path.__width, path.__height)

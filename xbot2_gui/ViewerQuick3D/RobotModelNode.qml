@@ -15,6 +15,9 @@ Node {
 
     property color color: 'red'
 
+    // use the urdf material colors where defined, 'color' elsewhere
+    property bool useUrdfColors: false
+
     property alias jointNames: robotModel.jointNames
 
     property alias ndof: robotModel.ndof
@@ -62,7 +65,7 @@ Node {
             scale: modelData.scale
             localPosition: modelData.origin_xyz
             localRotation: modelData.origin_rot
-            color: root.color
+            color: root.useUrdfColors && modelData.urdfColor ? modelData.urdfColor : root.color
             alpha: root.alpha
             visible: root.visible
             client: root.client

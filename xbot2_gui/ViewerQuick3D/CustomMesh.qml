@@ -79,8 +79,14 @@ Node {
 
             let meshMap = Object()
             meshMap['#CYLINDER'] = '#Cylinder'
+            meshMap['#SPHERE'] = '#Sphere'
+            meshMap['#BOX'] = '#Cube'
 
             model.source =  meshMap[meshUri]
+
+            // sphere and box are sized by the scale alone
+            if(meshUri !== '#CYLINDER') return
+
             wrapperNode.eulerRotation.x = 90
             wrapperNode.scale.x = root.cylinderRadius * 0.01 * 2
             wrapperNode.scale.y = root.cylinderLength * 0.01

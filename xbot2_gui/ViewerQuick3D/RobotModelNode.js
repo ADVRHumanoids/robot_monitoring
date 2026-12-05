@@ -5,12 +5,15 @@ function makeModel(linkToUri) {
     for (const [key, value] of Object.entries(linkToUri)) {
         // console.log(`${key}: ${JSON.stringify(value)}`);
         let obj = {}
-        obj.linkName = key
+        obj.linkName = value.link || key
         obj.filename = value.filename
         obj.scale = Qt.vector3d(value.scale[0]*100,
                                 value.scale[1]*100,
                                 value.scale[2]*100)
         obj.type = value.type
+        obj.urdfColor = value.color ?
+                    Qt.rgba(value.color[0], value.color[1], value.color[2], value.color[3]) :
+                    undefined
         obj.radius = value.radius
         obj.length = value.length
         obj.origin_xyz = Qt.vector3d(value.origin_xyz[0]*100,
@@ -22,7 +25,6 @@ function makeModel(linkToUri) {
                                        value.origin_rot[2])
         model.push(obj)
 
-        console.log(JSON.stringify(value))
     }
 
     return model

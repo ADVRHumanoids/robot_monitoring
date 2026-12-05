@@ -49,6 +49,30 @@ void ProtobufDeserializationWorker::processBinaryMessage(const QByteArray &msg)
         _bytes_recv.pointcloud += msg.size();
         emit pointCloudReceived(_msg.pointCloud());
     }
+    else if(_msg.hasNavGridMap())
+    {
+        _counters.nav++;
+        _bytes_recv.nav += msg.size();
+        emit navGridMapReceived(_msg.navGridMap());
+    }
+    else if(_msg.hasNavPath())
+    {
+        _counters.nav++;
+        _bytes_recv.nav += msg.size();
+        emit navPathReceived(_msg.navPath());
+    }
+    else if(_msg.hasNavPose())
+    {
+        _counters.nav++;
+        _bytes_recv.nav += msg.size();
+        emit navPoseReceived(_msg.navPose());
+    }
+    else if(_msg.hasNavVelocity())
+    {
+        _counters.nav++;
+        _bytes_recv.nav += msg.size();
+        emit navVelocityReceived(_msg.navVelocity());
+    }
     else
     {
         qWarning("empty protobuf msg received");
@@ -96,6 +120,26 @@ ProtobufDeserialization::ProtobufDeserialization(QObject *parent)
             &ProtobufDeserializationWorker::pointCloudReceived,
             this,
             &ProtobufDeserialization::pointCloudReceived);
+
+    connect(worker,
+            &ProtobufDeserializationWorker::navGridMapReceived,
+            this,
+            &ProtobufDeserialization::navGridMapReceived);
+
+    connect(worker,
+            &ProtobufDeserializationWorker::navPathReceived,
+            this,
+            &ProtobufDeserialization::navPathReceived);
+
+    connect(worker,
+            &ProtobufDeserializationWorker::navPoseReceived,
+            this,
+            &ProtobufDeserialization::navPoseReceived);
+
+    connect(worker,
+            &ProtobufDeserializationWorker::navVelocityReceived,
+            this,
+            &ProtobufDeserialization::navVelocityReceived);
 
     connect(worker,
             &ProtobufDeserializationWorker::bytesRecvUpdated,

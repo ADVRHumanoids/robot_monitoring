@@ -11,6 +11,7 @@ qt_add_qml_module(xbot2_gui_viewerquick3d
     RobotModelViewer.qml
     RobotModelViewer.js
     PointCloud.qml
+    NavViewer.qml
     SOURCES
     meshgeometry.h
     meshgeometry.cpp
@@ -18,8 +19,12 @@ qt_add_qml_module(xbot2_gui_viewerquick3d
     cachedvisual.cpp
     pointcloudinstancetable.h
     pointcloudinstancetable.cpp
+    heightmapgeometry.h
+    heightmapgeometry.cpp
+    pathribbongeometry.h
+    pathribbongeometry.cpp
 )
 
-target_link_libraries(xbot2_gui_viewerquick3d PRIVATE Qt6::Quick3D)
+target_link_libraries(xbot2_gui_viewerquick3d PRIVATE Qt6::Quick3D xbot2_gui_msgs)
 
 target_link_libraries(xbot2_gui PRIVATE xbot2_gui_viewerquick3dplugin)

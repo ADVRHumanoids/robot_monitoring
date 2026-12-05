@@ -6,6 +6,7 @@ import "process_output.proto";
 import "theora_packet.proto";
 import "mpeg_ts_datagram.proto";
 import "pointcloud.proto";
+import "nav_viz.proto";
 
 message Message {
 
@@ -16,5 +17,9 @@ message Message {
     TheoraPacket theora_packet = 5;
     MpegTsDatagram mpeg_ts_datagram = 6;
     PointCloud point_cloud = 7;
+    NavGridMap nav_grid_map = 8;
+    NavPath nav_path = 9;
+    NavPose nav_pose = 10;
+    NavVelocity nav_velocity = 11;
 
 }

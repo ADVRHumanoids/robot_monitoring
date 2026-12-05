@@ -6,6 +6,7 @@ qt_add_qml_module(xbot2_gui_joy
     QML_FILES
     Joy.js
     Joy.qml
+    VelocityTracking.qml
     JoyCartesianCard.qml
     Pad.qml
     DualJoy.qml

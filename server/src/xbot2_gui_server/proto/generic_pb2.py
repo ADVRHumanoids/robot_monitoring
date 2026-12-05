@@ -17,15 +17,16 @@ import process_output_pb2 as process__output__pb2
 import theora_packet_pb2 as theora__packet__pb2
 import mpeg_ts_datagram_pb2 as mpeg__ts__datagram__pb2
 import pointcloud_pb2 as pointcloud__pb2
+import nav_viz_pb2 as nav__viz__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rgeneric.proto\x1a\x10jointstate.proto\x1a\ntext.proto\x1a\x14process_output.proto\x1a\x13theora_packet.proto\x1a\x16mpeg_ts_datagram.proto\x1a\x10pointcloud.proto\"\xe7\x01\n\x07Message\x12\x0b\n\x03seq\x18\x01 \x01(\x05\x12\x1f\n\njointstate\x18\x02 \x01(\x0b\x32\x0b.JointState\x12\x13\n\x04text\x18\x03 \x01(\x0b\x32\x05.Text\x12&\n\x0eprocess_output\x18\x04 \x01(\x0b\x32\x0e.ProcessOutput\x12$\n\rtheora_packet\x18\x05 \x01(\x0b\x32\r.TheoraPacket\x12)\n\x10mpeg_ts_datagram\x18\x06 \x01(\x0b\x32\x0f.MpegTsDatagram\x12 \n\x0bpoint_cloud\x18\x07 \x01(\x0b\x32\x0b.PointCloudb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rgeneric.proto\x1a\x10jointstate.proto\x1a\ntext.proto\x1a\x14process_output.proto\x1a\x13theora_packet.proto\x1a\x16mpeg_ts_datagram.proto\x1a\x10pointcloud.proto\x1a\rnav_viz.proto\"\xe6\x02\n\x07Message\x12\x0b\n\x03seq\x18\x01 \x01(\x05\x12\x1f\n\njointstate\x18\x02 \x01(\x0b\x32\x0b.JointState\x12\x13\n\x04text\x18\x03 \x01(\x0b\x32\x05.Text\x12&\n\x0eprocess_output\x18\x04 \x01(\x0b\x32\x0e.ProcessOutput\x12$\n\rtheora_packet\x18\x05 \x01(\x0b\x32\r.TheoraPacket\x12)\n\x10mpeg_ts_datagram\x18\x06 \x01(\x0b\x32\x0f.MpegTsDatagram\x12 \n\x0bpoint_cloud\x18\x07 \x01(\x0b\x32\x0b.PointCloud\x12!\n\x0cnav_grid_map\x18\x08 \x01(\x0b\x32\x0b.NavGridMap\x12\x1a\n\x08nav_path\x18\t \x01(\x0b\x32\x08.NavPath\x12\x1a\n\x08nav_pose\x18\n \x01(\x0b\x32\x08.NavPose\x12\"\n\x0cnav_velocity\x18\x0b \x01(\x0b\x32\x0c.NavVelocityb\x06proto3')
 
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, globals())
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'generic_pb2', globals())
 if _descriptor._USE_C_DESCRIPTORS == False:
 
   DESCRIPTOR._options = None
-  _MESSAGE._serialized_start=133
-  _MESSAGE._serialized_end=364
+  _MESSAGE._serialized_start=148
+  _MESSAGE._serialized_end=506
 # @@protoc_insertion_point(module_scope)

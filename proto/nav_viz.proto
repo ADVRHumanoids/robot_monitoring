@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+// Navigation visualization (server: nav_viz.py), all expressed in the server's
+// fixed frame (frame field), units in meters.
+// Sent only to the websocket clients that subscribed to the stream (name field).
+
+// 2.5D height map, regular grid, cells ordered x fastest (z[iy*nx + ix]).
+message NavGridMap {
+    string name = 1;
+    string frame = 2;
+    double stamp = 3;
+    float resolution = 4;
+    float x0 = 5;           // center of cell (0, 0)
+    float y0 = 6;
+    uint32 nx = 7;
+    uint32 ny = 8;
+    float z_min = 9;        // height = z_min + q * z_scale
+    float z_scale = 10;
+    bytes z = 11;           // uint16 little endian q per cell, 0xFFFF = no data
+}
+
+// Polyline (e.g. a local or global plan).
+message NavPath {
+    string name = 1;
+    string frame = 2;
+    double stamp = 3;
+    repeated float xyz = 4;
+}
+
+// Base velocity tracking: commanded vs measured, in the base frame.
+message NavVelocity {
+    string name = 1;
+    double stamp = 2;           // measurement time
+    repeated float cmd = 3;     // vx vy wz (m/s, rad/s)
+    repeated float meas = 4;    // vx vy wz, low-pass filtered
+    float cmd_age = 5;          // s since the last command (-1: none received)
+    float meas_age = 6;         // s since the last odometry message
+}
+
+// Pose of a robot frame.
+message NavPose {
+    string name = 1;
+    string frame = 2;
+    double stamp = 3;
+    string child_frame = 4;
+    repeated float pos = 5;     // x y z
+    repeated float rot = 6;     // quaternion x y z w
+}

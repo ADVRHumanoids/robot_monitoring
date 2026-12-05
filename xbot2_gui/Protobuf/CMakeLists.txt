@@ -24,6 +24,7 @@ qt_add_protobuf(xbot2_gui_msgs
     ${CMAKE_SOURCE_DIR}/proto/theora_packet.proto
     ${CMAKE_SOURCE_DIR}/proto/mpeg_ts_datagram.proto
     ${CMAKE_SOURCE_DIR}/proto/pointcloud.proto
+    ${CMAKE_SOURCE_DIR}/proto/nav_viz.proto
     QML
     QML_URI "xbot2_gui.msgs"
 )

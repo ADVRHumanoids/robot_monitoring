@@ -69,6 +69,12 @@ Item
     // pointcloud received
     signal pointCloudReceived(pointCloud msg)
 
+    // navigation visualization (sent only after a nav_viz_subscribe request)
+    signal navGridMapReceived(navGridMap msg)
+    signal navPathReceived(navPath msg)
+    signal navPoseReceived(navPose msg)
+    signal navVelocityReceived(navVelocity msg)
+
     // generic message
     signal objectReceived(var msg)
 
@@ -253,6 +259,22 @@ Item
 
         onPointCloudReceived: function(pc) {
             root.pointCloudReceived(pc)
+        }
+
+        onNavGridMapReceived: function(msg) {
+            root.navGridMapReceived(msg)
+        }
+
+        onNavPathReceived: function(msg) {
+            root.navPathReceived(msg)
+        }
+
+        onNavPoseReceived: function(msg) {
+            root.navPoseReceived(msg)
+        }
+
+        onNavVelocityReceived: function(msg) {
+            root.navVelocityReceived(msg)
         }
 
     }

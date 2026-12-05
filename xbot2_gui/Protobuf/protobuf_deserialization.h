@@ -21,6 +21,7 @@ public:
     Q_PROPERTY(int proc MEMBER proc);
     Q_PROPERTY(int video MEMBER video);
     Q_PROPERTY(int pointcloud MEMBER pointcloud);
+    Q_PROPERTY(int nav MEMBER nav);
     QML_ELEMENT
 
     int all = 0;
@@ -29,6 +30,7 @@ public:
     int proc = 0;
     int video = 0;
     int pointcloud = 0;
+    int nav = 0;
 };
 
 class ProtobufDeserializationWorker : public QObject
@@ -52,6 +54,13 @@ signals:
     void mpegTsDatagramReceived(const MpegTsDatagram&);
 
     void pointCloudReceived(const PointCloud&);
+
+    void navGridMapReceived(const NavGridMap&);
+
+    void navPathReceived(const NavPath&);
+
+    void navPoseReceived(const NavPose&);
+    void navVelocityReceived(const NavVelocity&);
 
     void countersUpdated(Counters c);
 
@@ -106,6 +115,13 @@ signals:
     void mpegTsDatagramReceived(const MpegTsDatagram&);
 
     void pointCloudReceived(const PointCloud&);
+
+    void navGridMapReceived(const NavGridMap&);
+
+    void navPathReceived(const NavPath&);
+
+    void navPoseReceived(const NavPose&);
+    void navVelocityReceived(const NavVelocity&);
 
     void recvBytesChanged();
 

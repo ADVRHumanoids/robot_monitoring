@@ -5,6 +5,7 @@ import QtCore
 
 import Main
 import VideoMpegTs
+import ViewerQuick3D
 import "../VideoMpegTs/VideoStream.js" as VideoStream
 import "Joy.js" as Joy
 import Common
@@ -37,15 +38,9 @@ Item {
 
         backgroundColor: Qt.rgba(0, 0, 0, 0.5)
 
-        onVideoStreamChanged: video.source = videoEnabled ? videoStream : ''
+        onVideoStreamChanged: root.updateVideoSource()
 
-        onVideoEnabledChanged: {
-            if(videoEnabled) {
-                video.source = videoStream
-            } else {
-                video.source = ''
-            }
-        }
+        onVideoEnabledChanged: root.updateVideoSource()
     }
 
     Pane {
@@ -76,6 +71,77 @@ Item {
                 text: `${checked ? 'Disable' : 'Enable'} Gamepad`
                 checkable: true
                 width: parent.width
+            }
+
+            Button {
+                id: navViewBtn
+                text: `${checked ? 'Hide' : 'Show'} 3D view`
+                checkable: true
+                width: parent.width
+            }
+
+            // 3D view options, laid out like the sections below: gap, small title, controls
+            Column {
+
+                visible: navViewBtn.checked
+                width: parent.width
+                spacing: 0
+
+                Item {
+                    width: parent.width
+                    height: 6
+                }
+
+                Label {
+                    text: ' layers'
+                    font.pointSize: 10
+                }
+
+                CheckBox {
+                    id: showHeightMapChk
+                    text: 'Height map'
+                    checked: true
+                    topPadding: 3
+                    bottomPadding: 3
+                }
+
+                CheckBox {
+                    id: showLocalPlanChk
+                    text: 'Local plan'
+                    checked: true
+                    topPadding: 3
+                    bottomPadding: 3
+                }
+
+                CheckBox {
+                    id: showGlobalPlanChk
+                    text: 'Global plan'
+                    checked: true
+                    topPadding: 3
+                    bottomPadding: 3
+                }
+
+                Item {
+                    width: parent.width
+                    height: 6
+                }
+
+                Label {
+                    text: ' camera'
+                    font.pointSize: 10
+                }
+
+                ComboBox {
+                    id: viewModeCombo
+                    model: ['chase', 'top', 'free']
+                    width: parent.width
+                }
+
+            }
+
+            Item {
+                width: parent.width
+                height: 6
             }
 
             Label {
@@ -118,8 +184,53 @@ Item {
                 }
             }
 
+            // shown while odometry is received
+            VelocityTracking {
+                client: root.client
+                limits: [root.maxLinearV, root.maxLinearV, root.maxAngularV]
+                width: parent.width
+            }
+
         }
 
+    }
+
+    // the video stream, or the 3D view (robot, height map, plans) in its place
+    function updateVideoSource() {
+        video.source = setupCard.videoEnabled && !navViewBtn.checked ? setupCard.videoStream : ''
+    }
+
+    Connections {
+        target: navViewBtn
+        function onCheckedChanged() { root.updateVideoSource() }
+    }
+
+    Loader {
+
+        id: navViewLoader
+
+        z: -1
+
+        anchors.fill: parent
+
+        active: navViewBtn.checked
+
+        sourceComponent: NavViewer {
+            client: root.client
+            showHeightMap: showHeightMapChk.checked
+            showLocalPlan: showLocalPlanChk.checked
+            showGlobalPlan: showGlobalPlanChk.checked
+            viewMode: viewModeCombo.currentText
+        }
+    }
+
+    Settings {
+        category: 'joy_nav_view'
+        property alias enabled: navViewBtn.checked
+        property alias heightMap: showHeightMapChk.checked
+        property alias localPlan: showLocalPlanChk.checked
+        property alias globalPlan: showGlobalPlanChk.checked
+        property alias viewMode: viewModeCombo.currentIndex
     }
 
     VideoStream {
@@ -127,6 +238,8 @@ Item {
         id: video
 
         z: -1
+
+        visible: !navViewBtn.checked
 
         anchors.fill: parent
 
@@ -164,13 +277,18 @@ Item {
             right: parent.right
             top: setupCard.bottom
             margins: 16
+            // with the 3D view the pads are narrow: keep the right one clear of the tool panel
+            rightMargin: navViewBtn.checked ? parent.width - toolCol.x + 16 : 16
         }
 
+        // a pad takes touches anywhere in its area: with the 3D view, keep the middle
+        // free for the view's own gestures (pinch to zoom)
         LayoutItemProxy {
             target: leftPad
             Layout.fillHeight: true
             Layout.fillWidth: true
             Layout.preferredWidth: parent.width / 2
+            Layout.maximumWidth: navViewBtn.checked ? parent.width * 0.3 : Number.POSITIVE_INFINITY
         }
 
         Item {
@@ -183,6 +301,7 @@ Item {
             Layout.fillHeight: true
             Layout.fillWidth: true
             Layout.preferredWidth: parent.width / 2
+            Layout.maximumWidth: navViewBtn.checked ? parent.width * 0.3 : Number.POSITIVE_INFINITY
         }
 
     }
@@ -324,6 +443,7 @@ Item {
 
     Component.onCompleted:  {
         gamepadIfc = CommonProperties.gamepad.registerGamepad('joy')
+        updateVideoSource()
     }
 }
 

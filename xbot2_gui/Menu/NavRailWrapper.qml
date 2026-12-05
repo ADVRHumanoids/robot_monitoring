@@ -25,7 +25,10 @@ Item {
     property real sizeFactor: 1.0
 
     function setBadgeNumber(i, num) {
-        buttonItems[i].badgeNum = num
+        // pages without a rail button (e.g. hidden ones) have no badge
+        if(i >= 0 && i < buttonItems.length) {
+            buttonItems[i].badgeNum = num
+        }
     }
 
     //
@@ -86,7 +89,7 @@ Item {
                                                           'index': i,
                                                           'iconSource': obj.iconSource,
                                                           'sizeFactor': (obj.sizeFactor || 1.0) * root.sizeFactor,
-                                                          'enabled': Qt.binding(() => { return obj.active })
+                                                          'enabled': Qt.binding(() => { return obj.active !== false })
                                                       })
             // console.log(`created button ${btn.text} ${btn.iconChar}`)
             buttonItems.push(btn)

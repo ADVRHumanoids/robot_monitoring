@@ -22,7 +22,7 @@ public:
     Q_PROPERTY(int video MEMBER video);
     Q_PROPERTY(int pointcloud MEMBER pointcloud);
     Q_PROPERTY(int nav MEMBER nav);
-    QML_ELEMENT
+    QML_VALUE_TYPE(counters)
 
     int all = 0;
     int js = 0;

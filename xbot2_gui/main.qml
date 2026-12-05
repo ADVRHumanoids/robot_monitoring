@@ -285,7 +285,10 @@ ApplicationWindow {
 
         function selectIndex(index) {
             if(currentIndex === index) {
-                itemAt(currentIndex).item.pageSelected()
+                let page = itemAt(currentIndex).item
+                if(page && typeof page.pageSelected === 'function') {
+                    page.pageSelected()
+                }
             }
 
             currentIndex = index
@@ -318,9 +321,10 @@ ApplicationWindow {
                 itemAt(currentIndex).item.numErrors = 0
             }catch(err){}
 
-            try {
-                itemAt(currentIndex).item.pageSelected()
-            }catch(err){}
+            let page = itemAt(currentIndex).item
+            if(page && typeof page.pageSelected === 'function') {
+                page.pageSelected()
+            }
 
             try {
                 itemAt(currentIndex).item.isCurrentPage = true
@@ -393,7 +397,9 @@ ApplicationWindow {
                     }
                     catch(err){}
 
-                    item.pageName = modelData.name
+                    if(item.pageName !== undefined) {
+                        item.pageName = modelData.name
+                    }
 
                     pageName = modelData.name
 

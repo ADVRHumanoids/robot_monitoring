@@ -189,7 +189,8 @@ Card1 {
                         width: height
                         radius: height / 2
                         anchors.centerIn: parent.handle
-                        color: parent.handle.color
+                        // the style's handle may have no color property
+                        color: parent.handle.color ?? palette.highlight
                     }
 
                     // animate opacity

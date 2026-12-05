@@ -13,7 +13,8 @@ Control {
     property alias iconText: iconLabel.text
     property int pixelSize: CommonProperties.font.h2
     property bool showBorderIfCompact: true
-    default property alias data: moreItemsRow.data
+    // extra items on the header's right (not 'data': that would override Item.data)
+    default property alias moreItems: moreItemsRow.data
 
 
     //

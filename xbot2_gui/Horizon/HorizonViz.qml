@@ -87,14 +87,11 @@ Control {
 
                 interactive: false
 
-                chartView.title: 'Solution Time [s]'
-                chartView.titleColor: palette.text
-                chartView.margins {
-                    bottom: 6
-                    left: 6
-                    right: 6
-                    top: 6
-                }
+                // Qt Graphs: no chart title (the tab names it), per-side margins
+                chartView.marginBottom: 6
+                chartView.marginLeft: 6
+                chartView.marginRight: 6
+                chartView.marginTop: 6
 
                 property var solutionTimeSeries: undefined
 

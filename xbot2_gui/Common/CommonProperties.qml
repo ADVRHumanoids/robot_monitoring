@@ -120,7 +120,8 @@ Item {
             if(_gamepadNames.indexOf(gpname) === -1) {
                 console.log(`Registering gamepad: ${gpname}`)
                 _gamepadNames.push(gpname)
-                let obj = gamepadDelegate.createObject(_gamepads, {'name': gpname})
+                // parent: this registry item (a list is not a valid parent: createObject returned null)
+                let obj = gamepadDelegate.createObject(root, {'name': gpname})
                 _gamepads.push(obj)
                 console.log(obj)
                 return obj

@@ -209,7 +209,13 @@ Item {
                                 onClicked: {
                                     appStack.currentIndex = index
                                     swipe.currentIndex = 1
-                                    Qt.callLater(() => appRepeater.itemAt(index).item.pageSelected())
+                                    // the page may still be loading: its onLoaded selects it then
+                                    Qt.callLater(() => {
+                                        let page = appRepeater.itemAt(index).item
+                                        if(page && typeof page.pageSelected === 'function') {
+                                            page.pageSelected()
+                                        }
+                                    })
                                 }
                                 checkable: false
                                 enabled: root.requestedPages.indexOf(modelData.name) > -1 && modelData.active
@@ -266,7 +272,9 @@ Item {
 
                     onLoaded: {
                         active = true
-                        item.pageSelected()
+                        if(typeof item.pageSelected === 'function') {
+                            item.pageSelected()
+                        }
                     }
 
                     Component.onCompleted: {

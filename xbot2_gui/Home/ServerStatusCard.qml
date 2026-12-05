@@ -257,7 +257,7 @@ Card1 {
 
     Connections {
         target: client
-        onIsConnectedChanged: {
+        function onIsConnectedChanged() {
             if(client.isConnected) {
                 client.doRequestAsync('GET', '/version', '')
                 .then((res) => {
@@ -266,7 +266,7 @@ Card1 {
                 .catch((err) => {})
             }
         }
-        onObjectReceived: function(obj) {
+        function onObjectReceived(obj) {
             if(obj.type !== 'server_stats') return
             for(let k of Object.keys(statsTimer.lastStats)) {
                 statsTimer.lastStats[k] += obj[k]

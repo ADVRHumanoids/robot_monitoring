@@ -45,11 +45,8 @@ Item {
 
             id: bar
 
-            anchors {
-                top: parent.top
-                left: parent.left
-                right: parent.right
-            }
+            // first in the column layout, full width
+            Layout.fillWidth: true
 
             onCurrentIndexChanged: root.modeChanged()
 

@@ -95,7 +95,7 @@ Item {
 
         target: client
 
-        onObjectReceived: function(msg) {
+        function onObjectReceived(msg) {
 
             if(msg.type === 'horizon_status') {
 
@@ -113,7 +113,7 @@ Item {
     }
 
     Connections {
-        target: gamepadIfc.gamepad
+        target: gamepadIfc?.gamepad ?? null
 
         function onAxisChanged(axis, value) {
 

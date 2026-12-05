@@ -17,7 +17,7 @@ public:
 
     Q_PROPERTY(QList<qreal> translation MEMBER translation);
     Q_PROPERTY(QList<qreal> rotation MEMBER rotation);
-    QML_ELEMENT
+    QML_VALUE_TYPE(pose)
 
     QList<qreal> translation;
     QList<qreal> rotation;

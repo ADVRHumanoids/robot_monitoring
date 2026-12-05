@@ -24,6 +24,9 @@ Item {
 
     function setStatus(jName, ok) {
         let idx = SharedData.jointNames.indexOf(jName)
+        if(idx < 0) {
+            return
+        }
         statusOk[idx] = ok
 
         for(let i = 0; i < container.count; i++) {
@@ -88,7 +91,10 @@ Item {
                     item.fieldName = modelData.fieldName
                     item.fieldNameRef = modelData.refName
                     item.setJointStateMessage(SharedData.latestJointState)
-                    item.setStatus(root.statusOk)
+                    // restore each joint's fault status
+                    for(let i = 0; i < root.statusOk.length; i++) {
+                        item.setStatus(i, root.statusOk[i])
+                    }
                 }
             }
 

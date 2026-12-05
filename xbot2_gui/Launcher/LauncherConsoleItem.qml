@@ -201,7 +201,7 @@ Item {
         backItem: GridLayout {
 
             id: grid
-            width: parent.width
+            width: parent ? parent.width : 0
             columns: Math.ceil(width / 450)
             uniformCellWidths: true
             uniformCellHeights: true

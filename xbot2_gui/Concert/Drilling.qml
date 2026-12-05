@@ -198,7 +198,7 @@ Item {
 
         target: client
 
-        onObjectReceived: function(msg) {
+        function onObjectReceived(msg) {
 
             if(msg.type === 'concert_drill_progress') {
 

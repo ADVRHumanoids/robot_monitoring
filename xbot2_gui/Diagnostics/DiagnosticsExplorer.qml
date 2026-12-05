@@ -58,7 +58,7 @@ Control {
                 path: treeView.model.data(treeView.selectionModel.currentIndex, TreeModel.PathRole) ?? '--'
                 name: treeView.model.data(treeView.selectionModel.currentIndex, TreeModel.NameRole) ?? 'no diagnostic selected'
                 level: treeView.model.data(treeView.selectionModel.currentIndex, TreeModel.LevelRole) ?? 0
-                metrics: treeView.model.data(treeView.selectionModel.currentIndex, TreeModel.MetricsRole)
+                metrics: treeView.model.data(treeView.selectionModel.currentIndex, TreeModel.MetricsRole) ?? []
 
             }
 

@@ -93,7 +93,8 @@ Item {
 
                 Connections {
                     target: loader.item
-                    ignoreUnknownSignals: false
+                    // only numeric delegates have valueChangedByUser
+                    ignoreUnknownSignals: true
                     function onValueChangedByUser(value) {
                         if(autoSwitch.checked) {
                             control.set()

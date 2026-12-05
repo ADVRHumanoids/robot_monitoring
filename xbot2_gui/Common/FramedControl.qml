@@ -20,8 +20,9 @@ Control {
         GridLayout {
             id: row
             anchors.fill: parent
-            rows: horizontal ? 1 : undefined
-            columns: horizontal ? undefined : 1
+            // -1: unlimited
+            rows: horizontal ? 1 : -1
+            columns: horizontal ? -1 : 1
             columnSpacing: 6
             rowSpacing: 6
             Column {

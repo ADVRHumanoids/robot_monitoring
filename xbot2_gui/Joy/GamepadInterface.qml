@@ -4,12 +4,15 @@ Item {
 
     property bool connected: gamepad?.connected ?? false
 
-    property var gamepad: loader.item.gamepad
+    // null until the gamepad manager has loaded
+    property var gamepad: loader.item ? loader.item.gamepad : null
 
     id: root
 
     onEnabledChanged: {
-        gamepad.setEnabled(enabled)
+        if(gamepad) {
+            gamepad.setEnabled(enabled)
+        }
         if (enabled) {
             console.log("GamepadInterface enabled")
         } else {

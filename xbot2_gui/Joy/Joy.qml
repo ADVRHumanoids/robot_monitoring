@@ -66,7 +66,7 @@ Item {
             spacing: 3
 
             Button {
-                visible: gamepadIfc.connected
+                visible: gamepadIfc?.connected ?? false
                 id: gamepadCtrlBtn
                 text: `${checked ? 'Disable' : 'Enable'} Gamepad`
                 checkable: true
@@ -395,7 +395,8 @@ Item {
     }
 
     Connections {
-        target: gamepadIfc.gamepad
+        // null (not the default, this page) until the gamepad is registered and loaded
+        target: gamepadIfc?.gamepad ?? null
 
         function onAxisChanged(axis, value) {
 
@@ -428,7 +429,7 @@ Item {
         id: gamepadAutorepeatTimer
         interval: 100
         repeat: true
-        running: gamepadIfc.enabled
+        running: gamepadIfc?.enabled ?? false
 
         onTriggered: {
             Joy.sendVref(currentTask, vref)

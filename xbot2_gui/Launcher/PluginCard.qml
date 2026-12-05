@@ -38,6 +38,11 @@ Item {
         '': card.defaultBackground
     }
 
+    // unknown states (and the card's own color, before it exists) fall back to no color
+    function stateColor(state) {
+        return colorMap[state] ?? card.defaultBackground ?? 'transparent'
+    }
+
     implicitWidth: card.implicitWidth
     implicitHeight: card.implicitHeight
 
@@ -77,7 +82,7 @@ Item {
             implicitHeight: 8
             implicitWidth: 8
             radius: 4
-            color: colorMap[pluginState]
+            color: root.stateColor(pluginState)
 
             SequentialAnimation on color {
 
@@ -89,7 +94,7 @@ Item {
                 alwaysRunToEnd: false
 
                 ColorAnimation {
-                    from: colorMap[pluginState]
+                    from: root.stateColor(pluginState)
                     to: badge.color
                     duration: 555
                     easing {
@@ -99,7 +104,7 @@ Item {
 
                 ColorAnimation {
                     from: badge.color
-                    to: colorMap[pluginState]
+                    to: root.stateColor(pluginState)
                     duration: 555
                     easing {
                         type: Easing.InSine

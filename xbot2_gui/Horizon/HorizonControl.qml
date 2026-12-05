@@ -30,7 +30,7 @@ Pane {
 
     Connections {
 
-        target: gamepadIfc.gamepad
+        target: gamepadIfc?.gamepad ?? null
 
         function onButtonUpChanged(value) {
             if(value) {
@@ -54,7 +54,7 @@ Pane {
     contentItem: ColumnLayout {
 
         Button {
-            visible: gamepadIfc.connected
+            visible: gamepadIfc?.connected ?? false
             id: gamepadCtrlBtn
             text: `${checked ? 'Disable' : 'Enable'} Gamepad`
             checkable: true

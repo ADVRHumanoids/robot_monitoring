@@ -41,17 +41,18 @@ public:
 #endif
     }
 
-    Q_PROPERTY(QList<int> version MEMBER version);
+    // all set before the QML is loaded: constant for QML bindings
+    Q_PROPERTY(QList<int> version MEMBER version CONSTANT);
 
-    Q_PROPERTY(QString hostname MEMBER hostname);
+    Q_PROPERTY(QString hostname MEMBER hostname CONSTANT);
 
-    Q_PROPERTY(bool hasGamepadCapability MEMBER hasGamepadCapability);
+    Q_PROPERTY(bool hasGamepadCapability MEMBER hasGamepadCapability CONSTANT);
 
-    Q_PROPERTY(int port MEMBER port);
+    Q_PROPERTY(int port MEMBER port CONSTANT);
 
-    Q_PROPERTY(bool wasm MEMBER wasm);
+    Q_PROPERTY(bool wasm MEMBER wasm CONSTANT);
 
-    Q_PROPERTY(bool portFromCmdLine MEMBER portFromCmdLine);
+    Q_PROPERTY(bool portFromCmdLine MEMBER portFromCmdLine CONSTANT);
 
     Q_INVOKABLE void updateUi();
 

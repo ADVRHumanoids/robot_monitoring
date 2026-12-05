@@ -36,7 +36,7 @@ MultiPaneResponsiveLayout {
         property string iconChar: MaterialSymbolNames.barchart
 
         id: leftRoot
-        width: parent.width
+        width: parent ? parent.width : 0
 
         Column {
 
@@ -134,7 +134,7 @@ MultiPaneResponsiveLayout {
 
                         frontItem: BarPlotStack {
                             id: barPlot
-                            width: parent.width
+                            width: parent ? parent.width : 0
                             currentIndex: barPlotCombo.currentIndex
 
                             onJointClicked: jointName => {
@@ -163,7 +163,7 @@ MultiPaneResponsiveLayout {
 
                         frontItem: SingleJointState1 {
                             id: jointState
-                            width: parent.width
+                            width: parent ? parent.width : 0
 
                             onPlotAdded: function(jName, fieldName) {
                                 Logic.addJointStateSeries(livePlot, jName, fieldName)
@@ -225,9 +225,10 @@ MultiPaneResponsiveLayout {
             collapsed: true
             Layout.fillWidth: true
             client: root.client
-            robotCmd: loader.item.robotCmd
-            onResetCmd: robotViewer.resetCmd()
-            onCmdChanged: robotViewer.showRobotCmd = true
+            // the robot viewer loads asynchronously
+            robotCmd: loader.item?.robotCmd ?? null
+            onResetCmd: robotViewer?.resetCmd()
+            onCmdChanged: if(robotViewer) robotViewer.showRobotCmd = true
             // enabled: jointDevice.jointActive
             // ctrlJoints: loader.item.selectedJoints
             onJointRemoved: {

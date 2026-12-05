@@ -20,7 +20,10 @@ Item {
     property int type: TwoSideBar.Type.Bar
 
     function setStatus(idx, ok) {
-        container.itemAt(idx).setStatus(ok)
+        let item = container.itemAt(idx)
+        if(item) {
+            item.setStatus(ok)
+        }
     }
 
     function setJointStateMessage(js_msg) {

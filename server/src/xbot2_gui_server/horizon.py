@@ -107,9 +107,10 @@ class HorizonHandler:
         if msg['type'] == 'horizon_vref':
             rosmsg = Twist()
             vref = msg['vref']
-            rosmsg.linear.x = vref[0]
-            rosmsg.linear.y = vref[1]
-            rosmsg.angular.z = vref[5]
+            # json numbers may be ints: publishing an int field aborts the process
+            rosmsg.linear.x = float(vref[0])
+            rosmsg.linear.y = float(vref[1])
+            rosmsg.angular.z = float(vref[5])
             self.vref_pub.publish(rosmsg)
 
     

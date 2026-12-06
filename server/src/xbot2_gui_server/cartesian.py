@@ -1,3 +1,4 @@
+import logging
 import asyncio
 from aiohttp import web
 import json
@@ -16,6 +17,8 @@ except ModuleNotFoundError:
 
 from .server import ServerBase
 from . import utils
+
+logger = logging.getLogger(__name__)
 
 
 class CartesianHandler:
@@ -122,11 +125,9 @@ class CartesianHandler:
     async def cartesian_set_control_mode_handler(self, request):
 
         # parse body into a python dict
-        print(request)
         body = await request.text()
-        print(body)
         body = json.loads(body)
-        print(body)
+        logger.debug(f'{request.path}: {body}')
 
         # we need the task name and ctrl mode
         task_name = request.match_info.get('task_name', None)
@@ -157,7 +158,7 @@ class CartesianHandler:
         task_name = msg['task_name']
 
         if(len(task_name) == 0):
-            print('empty task name, skipping..')
+            logger.debug('velocity command with empty task name, skipping')
             return
         
         simple_topic_prefix = '[simple topic] '

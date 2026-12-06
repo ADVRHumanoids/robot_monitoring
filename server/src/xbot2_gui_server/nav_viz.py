@@ -1,3 +1,4 @@
+import logging
 """Navigation visualization: height map, plans and robot pose, on demand.
 
 Heavy data goes only to the websocket clients that asked for it:
@@ -45,6 +46,8 @@ from . import ros_utils
 from . import utils
 from .server import ServerBase
 from .proto import generic_pb2
+
+logger = logging.getLogger(__name__)
 
 ros_handle: ros_utils.RosWrapper = ros_utils.ros_handle
 
@@ -341,7 +344,7 @@ class NavVizHandler:
             else:
                 stream.clients.discard(sock)
 
-        print(f'nav_viz: {op} {names}; clients per stream: ' +
+        logger.debug(f'nav_viz: {op} {names}; clients per stream: ' +
               ', '.join(f'{n}={len(s.clients)}' for n, s in self.streams.items()))
 
     # --- stream lifecycle
@@ -371,7 +374,7 @@ class NavVizHandler:
                 await asyncio.sleep(stream.period)
         finally:
             self._close(stream)
-            print(f'nav_viz: stream {stream.name} stopped')
+            logger.debug(f'nav_viz: stream {stream.name} stopped')
 
     def _open(self, stream: _Stream):
 

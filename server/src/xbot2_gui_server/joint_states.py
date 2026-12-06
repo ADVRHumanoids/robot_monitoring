@@ -1,3 +1,4 @@
+import logging
 import asyncio
 from aiohttp import web
 import json
@@ -20,6 +21,8 @@ from .server import ServerBase
 from . import utils
 
 from .proto import jointstate_pb2, generic_pb2
+
+logger = logging.getLogger(__name__)
 
 ## limit float precision in json serialization
 class RoundingFloat(float):
@@ -119,7 +122,7 @@ class JointStateHandler:
 
     @utils.handle_exceptions
     async def get_urdf_handler(self, request: web.Request):
-        print('retrieving robot description..')
+        logger.debug('retrieving robot description')
         urdf = ros_handle.get_urdf()
         urdf = urdf.replace('<texture/>', '')
         return web.Response(text=json.dumps({'urdf': urdf}))
@@ -169,7 +172,7 @@ class JointStateHandler:
                 self.aux_subs.append(sub)
 
         # get urdf
-        print('retrieving robot description..')
+        logger.debug('retrieving robot description')
         urdf = ros_handle.get_urdf()
         if urdf is None:
             joint_info['message'] = 'unable to get robot description'
@@ -204,8 +207,6 @@ class JointStateHandler:
 
             
 
-        print('done!')
-
         return web.Response(text=json.dumps(joint_info))
 
 
@@ -218,7 +219,6 @@ class JointStateHandler:
         # filter /xbotcore/gripper/GRIPPERNAME/state
         gripper_names = set()
         for tname, ttype in topic_name_type_list:
-            print(tname, ttype)
             if ttype != 'sensor_msgs/JointState':
                 continue
             tokens = tname.strip('/').split('/')

@@ -8,7 +8,7 @@ import json
 import os
 from configparser import ConfigParser
 from pathlib import Path
-from pkg_resources import get_distribution
+from importlib.metadata import version as package_version
 import os
 import sys
 import psutil
@@ -485,7 +485,7 @@ class Xbot2WebServer(ServerBase):
         try:
             version = f"xbot2-gui-server {config['metadata']['version']}"
         except KeyError:
-            version = str(get_distribution('xbot2-gui-server'))
+            version = f"xbot2-gui-server {package_version('xbot2-gui-server')}"
 
         return web.Response(text=json.dumps(
             {

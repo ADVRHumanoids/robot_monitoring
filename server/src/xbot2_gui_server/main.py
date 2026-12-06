@@ -23,10 +23,15 @@ def main():
     parser = argparse.ArgumentParser(description='A modern UI for the Xbot2 framework, written in Qt6 / QML')
     parser.add_argument('config', type=str, default=default_config_path, help=f'path to config file (yaml); defaults to XBOT2_GUI_SERVER_CONFIG environment variable (default: {default_config_path})', nargs='?')
     parser.add_argument('--port', '-p', type=int, default=default_port, help='port for the UI server (it must be available on both TCP and UDP)')
+    parser.add_argument('--verbose', '-v', action='store_true', help='debug output: per-request messages and library logs (ssh, http access, asyncio)')
     args = parser.parse_args()
 
-    # set verbose logging level
-    logging.basicConfig(level=logging.DEBUG, force=True)
+    # logging: info by default; libraries only report problems unless verbose
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, force=True)
+    if not args.verbose:
+        # concert_launcher.resources: one line per launcher status poll
+        for name in ('asyncio', 'asyncssh', 'aiohttp.access', 'concert_launcher.resources'):
+            logging.getLogger(name).setLevel(logging.WARNING)
 
     while not ros_utils.RosWrapper.master_alive():
         print('waiting for ros master')
@@ -68,14 +73,13 @@ def main():
         extensions.append(ext)
 
         def load_extension(module_name, class_name, srv, config):
-            print(f'>>> loading {module_name}.{class_name}')
+            logging.debug(f'loading {module_name}.{class_name}')
             try:
                 pkgname = module_name.split('.')[1]
                 module = importlib.import_module(module_name)
                 handler_class = getattr(module, class_name)
                 ext = handler_class(srv, config.get(pkgname, {}))
                 extensions.append(ext)
-                print(f'<<< loaded {module_name}.{class_name}')
             except ModuleNotFoundError:
                 print(f'Module {module_name} not found')
                 import traceback
@@ -113,9 +117,8 @@ def main():
         for module_name, class_name in ext_list:
             load_extension(module_name, class_name, srv, cfg)
 
-        print('loaded extensions:')
-        for ext in extensions:
-            print(' ', ext)
+        print(f'loaded {len(extensions)}/{len(ext_list) + 1} extensions:',
+              ', '.join(type(ext).__name__ for ext in extensions))
 
     # schedule extension loading task
     srv.schedule_task(load_extensions())
@@ -128,7 +131,7 @@ def main():
                 requested_pages += e.requested_pages
             except:
                 pass 
-        print(requested_pages)
+        logging.debug(f'requested pages: {requested_pages}')
         return web.Response(text=json.dumps({'requested_pages': requested_pages}))
 
     srv.add_route('GET', '/requested_pages', requested_pages_handler, 'requested_pages_handler')

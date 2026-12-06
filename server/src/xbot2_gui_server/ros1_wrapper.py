@@ -3,6 +3,32 @@ import rospkg
 import asyncio
 import utils
 
+class LatestReader:
+   """ros1 counterpart of ros2_wrapper.LatestReader, fed by a callback"""
+
+   def __init__(self):
+      import time
+      self._clock = time.monotonic
+      self._new = False
+      self.msg = None
+      self.stamp = None
+
+   def _on_msg(self, msg):
+      self.msg, self.stamp, self._new = msg, self._clock(), True
+
+   def take(self):
+      if not self._new:
+         return None
+      self._new = False
+      return self.msg
+
+   def latest(self):
+      return self.msg
+
+   def age(self):
+      return float('inf') if self.stamp is None else self._clock() - self.stamp
+
+
 class Ros1Utils:
    
    @staticmethod
@@ -32,6 +58,11 @@ class Ros1Utils:
    async def spin_node(self, period_sec=None):
       while True:
          await asyncio.sleep(1.0)
+
+   def create_latest_reader(self, msg_class, name, best_effort=False, raw=False):
+      reader = LatestReader()
+      reader._sub = rospy.Subscriber(name, msg_class, reader._on_msg, queue_size=1)
+      return reader
 
    def create_subscription(self, msg_class, name, callback, queue_size, latch=False, best_effort=False):
       return rospy.Subscriber(name, msg_class, callback, queue_size=queue_size)

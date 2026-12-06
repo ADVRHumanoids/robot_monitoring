@@ -29,8 +29,7 @@ class JointDeviceHandler:
         self.srv.add_route('POST', '/joint/safety/set_enabled', self.set_enabled_handler, 'set_enabled')
 
         # xbot2 joint device info
-        self.jinfo_sub = ros_handle.create_subscription(JointDeviceInfo, 'xbotcore/joint_device_info', self.on_jdevinfo_recv, queue_size=1)
-        self.msg = None
+        self.jinfo = ros_handle.create_latest_reader(JointDeviceInfo, 'xbotcore/joint_device_info')
 
     
     @utils.handle_exceptions
@@ -74,15 +73,16 @@ class JointDeviceHandler:
             # periodic loop at 5 Hz
             await asyncio.sleep(1./self.rate)
 
-            if not self.msg:
+            msg = self.jinfo.latest()
+            if msg is None:
                 continue
             
             # parse message to dict
             jdevinfo_msg = dict()
             jdevinfo_msg['type'] = 'joint_device_info'
-            jdevinfo_msg['joint_active'] = self.msg.mask != 0
-            jdevinfo_msg['filter_active'] = self.msg.filter_active
-            jdevinfo_msg['filter_cutoff_hz'] = self.msg.filter_cutoff_hz
+            jdevinfo_msg['joint_active'] = msg.mask != 0
+            jdevinfo_msg['filter_active'] = msg.filter_active
+            jdevinfo_msg['filter_cutoff_hz'] = msg.filter_cutoff_hz
             
             # serialize msg to json
             msg_str = json.dumps(jdevinfo_msg)
@@ -91,6 +91,4 @@ class JointDeviceHandler:
             await self.srv.udp_send_to_all(msg_str)
     
     
-    def on_jdevinfo_recv(self, msg: JointDeviceInfo):
-        self.msg = msg
         

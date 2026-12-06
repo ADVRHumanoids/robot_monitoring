@@ -27,11 +27,7 @@ class PluginHandler:
         self.srv.add_route('GET', '/plugin/get_list', self.plugin_get_list_handler, 'plugin_get_list')
 
         # subscribe to plugin statistics
-        self.pstat_sub = ros_handle.create_subscription(Statistics2, 
-                                                        'xbotcore/statistics', 
-                                                        self.on_pstat_recv, 
-                                                        queue_size=1)
-        self.msg = dict()
+        self.pstat = ros_handle.create_latest_reader(Statistics2, 'xbotcore/statistics')
 
     
     @utils.handle_exceptions
@@ -81,7 +77,8 @@ class PluginHandler:
             # periodic loop at 5 Hz
             await asyncio.sleep(1./self.rate)
 
-            if not self.msg:
+            msg = self.pstat.latest()
+            if msg is None:
                 continue
             
             # parse message to dict
@@ -89,8 +86,8 @@ class PluginHandler:
             ps_msg['type'] = 'plugin_stats'
             
             # for each plugin, find the corresponding thread to get the expected period
-            for ts in self.msg.task_stats:
-                th = next(filter(lambda x: x.name == ts.thread, self.msg.thread_stats))
+            for ts in msg.task_stats:
+                th = next(filter(lambda x: x.name == ts.thread, msg.thread_stats))
                 ps_msg[ts.name] = {
                     'run_time': ts.run_time,
                     'expected_period': th.expected_period,
@@ -104,6 +101,4 @@ class PluginHandler:
             await self.srv.udp_send_to_all(msg_str)
     
     
-    def on_pstat_recv(self, msg: Statistics2):
-        self.msg = msg
         

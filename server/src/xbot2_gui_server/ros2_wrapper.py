@@ -1,4 +1,6 @@
 import asyncio
+import math
+import time
 import types
 
 import rclpy
@@ -15,6 +17,44 @@ from .utils import ThrottledErrors
 logger = logging.getLogger(__name__)
 
 
+class LatestReader:
+    """Newest message of a topic, taken on demand: nothing is received into Python or
+    decoded between reads. Only for topics where the latest value is all that matters
+    (create with Ros2Utils.create_latest_reader)."""
+
+    def __init__(self, sub, clock=time.monotonic):
+        self._sub = sub
+        self._clock = clock
+        self.msg = None     # newest message received so far (kept when nothing new arrives)
+        self.stamp = None   # local time (monotonic) when self.msg was received
+        self._new = False   # self.msg not yet returned by take()
+
+    def _poll(self):
+        # the call rclpy's own executor uses to take a message (not public api: kept here only)
+        with self._sub.handle:
+            r = self._sub.handle.take_message(self._sub.msg_type, self._sub.raw)
+        if r is not None:
+            self.msg, self.stamp, self._new = r[0], self._clock(), True
+
+    def take(self):
+        """Newest message not returned by take() yet, or None (e.g. for a periodic sender
+        that must not send the same message twice)."""
+        self._poll()
+        if not self._new:
+            return None
+        self._new = False
+        return self.msg
+
+    def latest(self):
+        """Newest message received (None if none yet); does not affect take()."""
+        self._poll()
+        return self.msg
+
+    def age(self):
+        """Seconds since the last message was taken (inf if none yet)."""
+        return math.inf if self.stamp is None else self._clock() - self.stamp
+
+
 class Ros2Utils:
 
     @staticmethod
@@ -28,6 +68,9 @@ class Ros2Utils:
         self.node = Node('xbot2_gui_server')
         self.ros_version = 2
 
+        # node of the latest readers: no executor spins it (if one waited on the
+        # readers, it would take their messages first)
+        self._reader_node = Node('xbot2_gui_server_readers')
         print('ROS2 initialized')
 
         # robot description subscriber if on ros2
@@ -73,6 +116,20 @@ class Ros2Utils:
                     raise
                 errors.error(e)
             await asyncio.sleep(0.001)
+
+
+    def create_latest_reader(self, msg_class, name, best_effort=False, raw=False) -> LatestReader:
+        """Subscription read on demand (see LatestReader), in place of a callback that only
+        stores the message: for high rate topics consumed at a lower rate."""
+        qos_profile = QoSProfile(
+            reliability=QoSReliabilityPolicy.BEST_EFFORT if best_effort else QoSReliabilityPolicy.RELIABLE,
+            history=QoSHistoryPolicy.KEEP_LAST,
+            durability=QoSDurabilityPolicy.VOLATILE,
+            depth=1
+        )
+        sub = self._reader_node.create_subscription(msg_class, name, lambda _: None,
+                                                    qos_profile=qos_profile, raw=raw)
+        return LatestReader(sub)
 
 
     def create_subscription(self, msg_class, name, callback, queue_size, latch=False, best_effort=False):

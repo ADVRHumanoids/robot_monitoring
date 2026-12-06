@@ -55,24 +55,19 @@ class JointStateHandler:
         self.srv.add_route('POST', '/joint_command/goto/stop', self.stop_handler, 'stop')
         
         # joint state subscriber
-        self.js_sub = ros_handle.create_subscription(JointState, 'xbotcore/joint_states', self.on_js_recv, queue_size=1, best_effort=True)
+        # high rate, consumed at self.rate: read on demand (js.msg: the latest one taken)
+        self.js = ros_handle.create_latest_reader(JointState, 'xbotcore/joint_states', best_effort=True)
         self.fault_sub = ros_handle.create_subscription(Fault, 'xbotcore/fault', self.on_fault_recv, queue_size=20)
-        self.msg = None
-        self.last_js_msg = None
         self.fault = None
         self.js_seq = 0
 
         # temperatures
-        self.mot_temp = None
-        self.dri_temp = None
-        self.mot_temp_sub = ros_handle.create_subscription(CustomState, 'xbotcore/temperature_motor', self.on_mot_temp_recv, queue_size=1)
-        self.dri_temp_sub = ros_handle.create_subscription(CustomState, 'xbotcore/temperature_driver', self.on_dri_temp_recv, queue_size=1)
+        self.mot_temp = ros_handle.create_latest_reader(CustomState, 'xbotcore/temperature_motor')
+        self.dri_temp = ros_handle.create_latest_reader(CustomState, 'xbotcore/temperature_driver')
 
         # vbatt iload
-        self.vbatt_sub = ros_handle.create_subscription(Float32, 'xbotcore/vbatt', self.on_vbatt_recv, queue_size=1)
-        self.iload_sub = ros_handle.create_subscription(Float32, 'xbotcore/iload', self.on_iload_recv, queue_size=1)
-        self.vbatt = 0
-        self.iload = 0
+        self.vbatt = ros_handle.create_latest_reader(Float32, 'xbotcore/vbatt')
+        self.iload = ros_handle.create_latest_reader(Float32, 'xbotcore/iload')
 
         # aux
         self.aux_map = dict()
@@ -96,9 +91,9 @@ class JointStateHandler:
     
     def on_aux_recv(self, msg: CustomState, aux: list):
 
-        if len(self.js_to_aux_id) == 0 and self.last_js_msg is not None:
+        if len(self.js_to_aux_id) == 0 and self.js.msg is not None:
             
-            for _, js_name in enumerate(self.last_js_msg.name):
+            for _, js_name in enumerate(self.js.msg.name):
                 
                 try:
                     self.js_to_aux_id.append( msg.name.index(js_name) )
@@ -130,13 +125,9 @@ class JointStateHandler:
 
     @utils.handle_exceptions
     async def robot_connected_handler(self, request: web.Request):
-        self.msg = None
-        for _ in range(10):
-            if self.msg is not None:
-                return web.Response(text=json.dumps({'response': True}))
-            await asyncio.sleep(0.01)
-        print(self.msg)
-        return web.Response(text=json.dumps({'response': False}))
+        # connected: joint states received recently
+        self.js.latest()
+        return web.Response(text=json.dumps({'response': self.js.age() < 0.5}))
         
 
     @utils.handle_exceptions
@@ -144,9 +135,9 @@ class JointStateHandler:
 
         joint_info = dict()
 
-        if self.last_js_msg is not None:
+        if self.js.latest() is not None:
             # convert to dict
-            js_msg = self.js_msg_to_dict(self.last_js_msg)
+            js_msg = self.js_msg_to_dict(self.js.msg)  # from latest() above
             joint_info['message'] = 'ok'
             joint_info['success'] = True
 
@@ -259,34 +250,35 @@ class JointStateHandler:
             self.fault = None
             await self.srv.ws_send_to_all(json.dumps(fault_msg))
 
-        # check js received
-        if self.msg is None:
+        # new joint states since the last loop (none: send nothing)
+        msg = self.js.take()
+        if msg is None:
             return
+        vbatt = self.vbatt.latest()
+        iload = self.iload.latest()
         
         # pb js
         # TBD aux support
         msgpb = generic_pb2.Message()
-        msgpb.jointstate.linkPos.extend(self.msg.link_position)
-        msgpb.jointstate.motPos.extend(self.msg.motor_position)
-        msgpb.jointstate.motVel.extend(self.msg.motor_velocity)
-        msgpb.jointstate.velRef.extend(self.msg.velocity_reference)
-        msgpb.jointstate.torRef.extend(self.msg.effort_reference)
-        msgpb.jointstate.tor.extend(self.msg.effort)
-        msgpb.jointstate.posRef.extend(self.msg.position_reference)
-        msgpb.jointstate.k.extend(self.msg.stiffness)
-        msgpb.jointstate.d.extend(self.msg.damping)
-        msgpb.jointstate.motorTemp.extend(self.msg.temperature_motor)
-        msgpb.jointstate.driverTemp.extend(self.msg.temperature_driver)
-        msgpb.jointstate.vbatt = self.vbatt
-        msgpb.jointstate.ibatt = self.iload
-        msgpb.jointstate.motTor.extend(self.msg.motor_effort)
-        msgpb.jointstate.motorStatus.extend(self.msg.motor_status)
-        msgpb.jointstate.brakeStatus.extend(self.msg.brake_status)
+        msgpb.jointstate.linkPos.extend(msg.link_position)
+        msgpb.jointstate.motPos.extend(msg.motor_position)
+        msgpb.jointstate.motVel.extend(msg.motor_velocity)
+        msgpb.jointstate.velRef.extend(msg.velocity_reference)
+        msgpb.jointstate.torRef.extend(msg.effort_reference)
+        msgpb.jointstate.tor.extend(msg.effort)
+        msgpb.jointstate.posRef.extend(msg.position_reference)
+        msgpb.jointstate.k.extend(msg.stiffness)
+        msgpb.jointstate.d.extend(msg.damping)
+        msgpb.jointstate.motorTemp.extend(msg.temperature_motor)
+        msgpb.jointstate.driverTemp.extend(msg.temperature_driver)
+        msgpb.jointstate.vbatt = vbatt.data if vbatt is not None else 0
+        msgpb.jointstate.ibatt = iload.data if iload is not None else 0
+        msgpb.jointstate.motTor.extend(msg.motor_effort)
+        msgpb.jointstate.motorStatus.extend(msg.motor_status)
+        msgpb.jointstate.brakeStatus.extend(msg.brake_status)
         await self.srv.udp_send_to_all(msgpb)
         
 
-        # clear to avoid sending duplicates
-        self.msg = None
         for v in self.aux_map.values():
             v.clear()
 
@@ -346,14 +338,17 @@ class JointStateHandler:
             time = ros_handle.now()
             t0 = time
             dt = 0.01
-            jidx = [self.last_js_msg.name.index(jn) for jn in joint_name]
+            js = self.js.latest()
+            if js is None:
+                raise RuntimeError('joint states unavailable')
+            jidx = [js.name.index(jn) for jn in joint_name]
 
             if ctrl == 'Position':
-                q0 = np.array(self.last_js_msg.position_reference)[jidx]
+                q0 = np.array(js.position_reference)[jidx]
             elif ctrl == 'Stiffness':
-                q0 = np.array(self.last_js_msg.stiffness)[jidx]
+                q0 = np.array(js.stiffness)[jidx]
             elif ctrl == 'Damping':
-                q0 = np.array(self.last_js_msg.damping)[jidx]
+                q0 = np.array(js.damping)[jidx]
             else:
                 raise ValueError(f'unknown control mode {ctrl}')
             
@@ -433,29 +428,8 @@ class JointStateHandler:
         return web.json_response(dict(success=res.success, message=res.message))
             
 
-    def on_js_recv(self, msg: JointState):
-        self.msg = msg
-        self.last_js_msg = msg
-
-
     def on_fault_recv(self, msg):
         self.fault = msg
-
-
-    def on_vbatt_recv(self, msg):
-        self.vbatt = msg.data
-
-
-    def on_iload_recv(self, msg):
-        self.iload = msg.data
-
-
-    def on_mot_temp_recv(self, msg):
-        self.mot_temp = msg
-
-
-    def on_dri_temp_recv(self, msg):
-        self.dri_temp = msg
 
 
     def js_msg_to_dict(self, msg: JointState):
@@ -469,8 +443,10 @@ class JointStateHandler:
         js_msg_dict['velRef'] = msg.velocity_reference
         js_msg_dict['motVel'] = msg.motor_velocity
         js_msg_dict['linkVel'] = msg.link_velocity
-        js_msg_dict['motorTemp'] = msg.temperature_motor if self.mot_temp is None else self.mot_temp.value
-        js_msg_dict['driverTemp'] = msg.temperature_driver if self.dri_temp is None else self.dri_temp.value
+        mot_temp = self.mot_temp.latest()
+        dri_temp = self.dri_temp.latest()
+        js_msg_dict['motorTemp'] = msg.temperature_motor if mot_temp is None else mot_temp.value
+        js_msg_dict['driverTemp'] = msg.temperature_driver if dri_temp is None else dri_temp.value
         js_msg_dict['k'] = msg.stiffness
         js_msg_dict['d'] = msg.damping
 

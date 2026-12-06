@@ -2,7 +2,6 @@ import asyncio
 from aiohttp import web
 import json, yaml
 import re
-import logging
 import time
 import os
 from typing import List
@@ -12,6 +11,9 @@ from concert_launcher import remote
 
 from .server import ServerBase
 from . import utils
+
+import logging
+logger = logging.getLogger(__name__)
 
 from .proto import generic_pb2, process_output_pb2
 
@@ -307,13 +309,20 @@ class Launcher:
 
     async def run(self):
 
+        errors = utils.ThrottledLog(logger, 'launcher status (ssh)')
+
         while True:
 
             await asyncio.sleep(1./self.rate)
 
-            logging.disable(logging.INFO)
-            status = await self.status()
-            logging.disable(logging.NOTSET)
+            try:
+                status = await self.status()
+                errors.ok()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                errors.error(e)
+                continue
 
             for p in self.get_process_names():
 

@@ -281,6 +281,7 @@ class _Stream:
         self.latest = None       # latest ros msg, None once consumed
         self.extra = dict()      # per-type state (velocity: raw odometry queue, filter)
         self.task: asyncio.Task = None
+        self.errors = None       # utils.ThrottledLog, while running
 
 
 class NavVizHandler:
@@ -355,7 +356,8 @@ class NavVizHandler:
 
     async def _run(self, stream: _Stream):
 
-        print(f'nav_viz: stream {stream.name} started')
+        logger.debug(f'nav_viz: stream {stream.name} started')
+        stream.errors = utils.ThrottledLog(logger, f'nav_viz: stream {stream.name}')
 
         try:
             self._open(stream)
@@ -366,8 +368,9 @@ class NavVizHandler:
                     break
                 try:
                     pb = self._build(stream)
+                    stream.errors.ok()
                 except Exception as e:
-                    print(f'nav_viz: {stream.name}: {type(e).__name__}: {e}')
+                    stream.errors.error(e)
                     pb = None
                 if pb is not None:
                     self._send(stream, pb.SerializeToString())
@@ -449,10 +452,19 @@ class NavVizHandler:
 
     @staticmethod
     def _spin(executor):
-        try:
-            executor.spin()
-        except Exception as e:  # shutdown
-            print(f'nav_viz: spin thread exiting: {e}')
+        # an exception in a callback escapes spin(): log it and keep spinning, until
+        # the executor is shut down (by _node_release) or ros is
+        import rclpy
+        errors = utils.ThrottledErrors(logger, 'nav_viz: ros callback')
+        while True:
+            try:
+                executor.spin()
+                return
+            except Exception as e:
+                if getattr(executor, '_is_shutdown', False) or not rclpy.ok():
+                    logger.debug(f'nav_viz: spin thread exiting: {e}')
+                    return
+                errors.error(e)
 
     def _node_release(self):
         if self.node is None:
@@ -628,7 +640,7 @@ class NavVizHandler:
             await ws.send_bytes(data)
         except (ConnectionResetError, RuntimeError):
             stream.clients.discard(ws)
-        except BaseException as e:
-            print(f'nav_viz: {stream.name}: send error {e}')
+        except Exception as e:
+            logger.exception(f'nav_viz: {stream.name}: send error {type(e).__name__}: {e}')
         finally:
             stream.busy.discard(ws)

@@ -306,7 +306,7 @@ class JointStateHandler:
     async def run(self):
 
         async def log_error(msg: str):
-            await self.srv.log(sev=2)
+            await self.srv.log(msg, sev=2)
 
         await utils.sync_loop(self.run_loop, dt=1./self.rate, on_exception=log_error)()
           

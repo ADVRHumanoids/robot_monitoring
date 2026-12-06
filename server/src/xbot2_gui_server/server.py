@@ -17,6 +17,8 @@ import time
 import ssl 
 
 from . import utils
+
+logger = logging.getLogger(__name__)
 from . import mkcert
 
 from xbot2_gui_server.proto import generic_pb2, text_pb2
@@ -60,6 +62,9 @@ class Xbot2WebServer(ServerBase):
     def __init__(self) -> None:
 
         self.extensions = []
+
+        # background tasks (see schedule_task)
+        self._tasks = set()
         
         # web app
         self.app = web.Application()
@@ -117,7 +122,21 @@ class Xbot2WebServer(ServerBase):
 
     
     def schedule_task(self, task):
-        return self.loop.create_task(task)
+        # keep a reference (the loop only keeps weak ones), and report a task that ends
+        # with an error at once: nothing else awaits these background tasks
+        t = self.loop.create_task(task)
+        self._tasks.add(t)
+        t.add_done_callback(self._on_task_done)
+        return t
+
+    def _on_task_done(self, t: asyncio.Task):
+        self._tasks.discard(t)
+        if t.cancelled():
+            return
+        e = t.exception()
+        if e is not None:
+            logger.critical(f'background task {t.get_coro().__qualname__} died: {type(e).__name__}: {e}',
+                            exc_info=e)
 
     
     def register_ws_coroutine(self, callback):
@@ -164,8 +183,8 @@ class Xbot2WebServer(ServerBase):
                 await ws.send_bytes(msg)  
             except ConnectionResetError as e:
                 pass
-            except BaseException as e:
-                print(f'error: {e}')
+            except Exception as e:
+                logger.exception(f'ws send failed: {type(e).__name__}: {e}')
                 
         return expired_clients
 
@@ -311,8 +330,8 @@ class Xbot2WebServer(ServerBase):
                 except ConnectionResetError as e:
                     print(f'removing stale ws remote')
                     ws_to_remove.add(ws)
-                except BaseException as e:
-                    print(f'error: {e}')
+                except Exception as e:
+                    logger.exception(f'ws heartbeat send failed: {type(e).__name__}: {e}')
             
             for ws in ws_to_remove:
                 try:
@@ -372,11 +391,11 @@ class Xbot2WebServer(ServerBase):
                 for wcoro in self.ws_callbacks:
                     try:
                         await wcoro(msg, 'ws', ws)
-                    except BaseException as e:
-                        print(f'[{wcoro.__func__.__qualname__}] error occurred: {e}')
+                    except Exception as e:
+                        logger.exception(f'{wcoro.__func__.__qualname__} failed on ws message '
+                                         f'{msg.get("type")!r}: {type(e).__name__}: {e}')
             elif msg.type == aiohttp.WSMsgType.ERROR:
-                print('ws connection closed with exception %s' %
-                    ws.exception())
+                logger.error(f'ws connection closed with exception {ws.exception()}')
                 break
 
 
@@ -455,9 +474,8 @@ class Xbot2WebServer(ServerBase):
                     
                     try:
                         msg = json.loads(msg)
-                    except BaseException as e:
-                        print(f'error decoding udp message: {e}')
-                        print('msg was: ', msg)
+                    except Exception as e:
+                        logger.error(f'error decoding udp message from {addr}: {e}; msg was {msg[:200]!r}')
                         continue
 
 
@@ -465,13 +483,14 @@ class Xbot2WebServer(ServerBase):
                     for wcoro in self.ws_callbacks:
                         try:
                             await wcoro(msg, 'udp', addr)
-                        except BaseException as e:
-                            print(f'[{wcoro.__func__.__qualname__}] error occurred: {e}')
+                        except Exception as e:
+                            logger.exception(f'{wcoro.__func__.__qualname__} failed on udp message '
+                                             f'{msg.get("type") if isinstance(msg, dict) else ""!r}: {type(e).__name__}: {e}')
 
 
             except asyncudp.ClosedError as e:
 
-                print(e)
+                logger.warning(f'udp socket closed: {e}')
 
 
 

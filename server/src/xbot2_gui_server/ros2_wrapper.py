@@ -9,6 +9,12 @@ import ament_index_python
 
 from std_msgs.msg import String
 
+import logging
+from .utils import ThrottledErrors
+
+logger = logging.getLogger(__name__)
+
+
 class Ros2Utils:
 
     @staticmethod
@@ -21,6 +27,7 @@ class Ros2Utils:
         rclpy.init(signal_handler_options=rclpy.SignalHandlerOptions.NO)
         self.node = Node('xbot2_gui_server')
         self.ros_version = 2
+
         print('ROS2 initialized')
 
         # robot description subscriber if on ros2
@@ -55,8 +62,16 @@ class Ros2Utils:
 
 
     async def spin_node(self, period_sec=0.01):
+        # an exception in a ros callback escapes spin_once: log it and keep spinning
+        # (letting it through would end this task, and all ros processing with it)
+        errors = ThrottledErrors(logger, 'ros callback')
         while True:
-            rclpy.spin_once(self.node, timeout_sec=period_sec)
+            try:
+                rclpy.spin_once(self.node, timeout_sec=period_sec)
+            except Exception as e:
+                if not rclpy.ok():
+                    raise
+                errors.error(e)
             await asyncio.sleep(0.001)
 
 

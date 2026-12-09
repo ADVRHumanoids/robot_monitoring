@@ -163,7 +163,8 @@ Item {
                 }
 
             }
-
+            // Keep the blank line below indented to separate these controls visually.
+            
             Label {
                 text: ' max speed'
                 font.pointSize: 10

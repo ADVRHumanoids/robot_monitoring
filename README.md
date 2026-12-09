@@ -1,5 +1,8 @@
 # xbot2 System Launch Guide (Using Kyon Simulation Example) 
 
+For GUI development and network outage tests without robot hardware, use the
+[ROS 2 Docker Compose mock lab](mock/README.md).
+
 This document provides detailed instructions for launching the xbot2 system, focusing on the Kyon robot simulation example. It covers the core server/simulation components and the graphical user interface (GUI). The launch process relies heavily on ROS Noetic and the `concert_launcher` tool for managing processes.
 
 ## Table of Contents

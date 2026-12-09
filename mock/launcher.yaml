@@ -1,0 +1,28 @@
+context:
+  session: xbot2_mock
+robot:
+  machine: mock@robot
+  cmd: rm -f /home/mock/runtime/robot.ready; /opt/mock/entrypoint.sh python /opt/mock/robot.py
+  category: Robot
+  ready_check: test -f /home/mock/runtime/robot.ready
+sensors:
+  machine: mock@perception
+  cmd: rm -f /home/mock/runtime/sensors.ready; /opt/mock/entrypoint.sh python /opt/mock/robot.py --sensors
+  category: Perception
+  ready_check: test -f /home/mock/runtime/sensors.ready
+planner:
+  machine: mock@perception
+  cmd: /opt/mock/entrypoint.sh python /opt/mock/worker.py planner
+  depends: [robot, sensors]
+  category: Applications
+logger:
+  machine: mock@robot
+  cmd: /opt/mock/entrypoint.sh python /opt/mock/worker.py logger
+  depends: [robot]
+  category: Applications
+self_check:
+  persistent: false
+  machine: mock@robot
+  cmd: "echo 'MOCK self check passed'; sleep 1"
+  category: Utilities
+  show_ui: true

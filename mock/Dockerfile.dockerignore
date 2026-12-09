@@ -1,0 +1,11 @@
+**
+!mock/
+!mock/**
+!server/
+!server/**
+**/__pycache__
+**/.pytest_cache
+**/.coverage
+**/*.egg-info
+server/build
+server/dist

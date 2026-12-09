@@ -1,0 +1,72 @@
+#!/bin/bash
+set -euo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ -z ${CONCERT_LAUNCHER_REPO:-} ]]; then
+    for candidate in "$HERE/../../../../concert_launcher" "$HERE/../../concert_launcher"; do
+        if [[ -d "$candidate/src/concert_launcher" ]]; then
+            CONCERT_LAUNCHER_REPO=$(cd "$candidate" && pwd)
+            break
+        fi
+    done
+fi
+: "${CONCERT_LAUNCHER_REPO:?Set CONCERT_LAUNCHER_REPO to the current concert_launcher checkout}"
+export CONCERT_LAUNCHER_REPO
+COMPOSE=(docker compose -f "$HERE/compose.yaml")
+action=${1:-help}
+shift || true
+
+control() {
+    "${COMPOSE[@]}" exec -T gui /opt/mock/entrypoint.sh python /opt/mock/control.py "$@"
+}
+
+machine_link() {
+    "${COMPOSE[@]}" exec -T "$1" ip link set dev eth0 "$2"
+}
+
+machine_panes() {
+    "${COMPOSE[@]}" exec -T "$1" runuser -u mock -- \
+        tmux list-panes -s -t xbot2_mock -F '#{pane_id} #{pane_pid} #{pane_dead}'
+}
+
+case "$action" in
+  up)
+    test -d "$CONCERT_LAUNCHER_REPO/src/concert_launcher" || { echo 'Set CONCERT_LAUNCHER_REPO to your concert_launcher checkout' >&2; exit 1; }
+    "${COMPOSE[@]}" build gui
+    "${COMPOSE[@]}" up --no-build -d --wait --wait-timeout 180
+    echo "Mock GUI: http://${MOCK_BIND:-127.0.0.1}:${MOCK_PORT:-18080}/monitor/"
+    ;;
+  verify|status|seed|fault)
+    control "$action" "$@"
+    ;;
+  process)
+    [[ $# == 2 ]] || { echo 'Usage: mockctl process NAME start|stop|kill' >&2; exit 1; }
+    control command --process "$1" --command "$2"
+    ;;
+  verify-outage)
+    machines=("$@")
+    if [[ $# == 0 ]]; then machines=(robot perception); fi
+    for machine in "${machines[@]}"; do
+        [[ $machine == robot || $machine == perception ]] || { echo "Unknown machine: $machine" >&2; exit 1; }
+        before=$(machine_panes "$machine")
+        # Docker exec remains available while the host's network link is down.
+        trap 'machine_link "$machine" up >/dev/null 2>&1 || true' EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        machine_link "$machine" down
+        control wait-outage --machine "$machine"
+        machine_link "$machine" up
+        trap - EXIT INT TERM
+        control wait-recovery --machine "$machine"
+        [[ $(machine_panes "$machine") == "$before" ]] || { echo "$machine tmux processes changed" >&2; exit 1; }
+        echo "PASS: $machine tmux processes survived the outage"
+    done
+    ;;
+  outage|recover)
+    [[ ${1:-} == robot || ${1:-} == perception ]] || { echo 'Specify robot or perception' >&2; exit 1; }
+    if [[ $action == outage ]]; then machine_link "$1" down; else machine_link "$1" up; fi
+    ;;
+  down) "${COMPOSE[@]}" down "$@" ;;
+  reset) "${COMPOSE[@]}" down --volumes ;;
+  logs|ps|build) "${COMPOSE[@]}" "$action" "$@" ;;
+  *) echo 'Usage: mock/mockctl up|verify|verify-outage [MACHINE...]|status|seed|process NAME start|stop|kill|fault on|off [--perception]|outage MACHINE|recover MACHINE|logs|ps|down|reset' ;;
+esac

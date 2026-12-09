@@ -10,10 +10,11 @@ bool decodeGridMap(NavGridMap &map)
     using Encoding = NavGridMap::Encoding;
     const auto encoding = map.encoding();
     if(encoding == Encoding::RAW_U16) return true;
-    if(encoding != Encoding::ZLIB_U16 && encoding != Encoding::ZLIB_U8) return false;
+    if(encoding != Encoding::ZLIB_U16 && encoding != Encoding::ZLIB_U8
+                                       && encoding != Encoding::RAW_U8) return false;
 
     const quint64 cells = quint64(map.nx()) * map.ny();
-    const bool eightBit = encoding == Encoding::ZLIB_U8;
+    const bool eightBit = encoding != Encoding::ZLIB_U16;
     const quint64 bytesPerCell = eightBit ? 1 : 2;
     if(cells == 0 || cells > quint64(std::numeric_limits<qsizetype>::max()) / 2
                  || cells > std::numeric_limits<quint32>::max() / bytesPerCell)
@@ -22,11 +23,15 @@ bool decodeGridMap(NavGridMap &map)
     }
 
     const auto expected = quint32(cells * bytesPerCell);
-    // qUncompress expects a big-endian size hint before the standard zlib stream.
-    QByteArray packed(sizeof(expected), Qt::Uninitialized);
-    qToBigEndian(expected, packed.data());
-    packed.append(map.z());
-    QByteArray decoded = qUncompress(packed);
+    QByteArray decoded = map.z();
+    if(encoding != Encoding::RAW_U8)
+    {
+        // This older grid-map format compresses the height bytes inside the protobuf.
+        QByteArray packed(sizeof(expected), Qt::Uninitialized);
+        qToBigEndian(expected, packed.data());
+        packed.append(decoded);
+        decoded = qUncompress(packed);
+    }
     if(decoded.size() != expected) return false;
 
     if(eightBit)
@@ -49,7 +54,27 @@ bool decodeGridMap(NavGridMap &map)
 
 void ProtobufDeserializationWorker::processBinaryMessage(const QByteArray &msg)
 {
-    if (!_msg.deserialize(&_serializer, msg))
+    QByteArray payload = msg;
+    if(!msg.isEmpty() && msg.front() == '\0')
+    {
+        // The zero tag precedes a four-byte big-endian length and a standard zlib stream.
+        if(msg.size() <= 1 + qsizetype(sizeof(quint32)))
+        {
+            qWarning("truncated compressed protobuf frame");
+            return;
+        }
+
+        const auto *packed = reinterpret_cast<const uchar *>(msg.constData() + 1);
+        const auto expected = qFromBigEndian<quint32>(packed);
+        payload = qUncompress(packed, msg.size() - 1);
+        if(payload.size() != expected || payload.isEmpty())
+        {
+            qWarning("unable to decompress protobuf frame");
+            return;
+        }
+    }
+
+    if (!_msg.deserialize(&_serializer, payload))
     {
         qWarning().nospace() << "unable to deserialize datagram ("
                              << qToUnderlying(_serializer.lastError()) << ")"

@@ -10,6 +10,7 @@ message NavGridMap {
         RAW_U16 = 0;
         ZLIB_U16 = 1;
         ZLIB_U8 = 2;
+        RAW_U8 = 3;
     }
 
     string name = 1;

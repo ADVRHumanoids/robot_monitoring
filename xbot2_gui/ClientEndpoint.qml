@@ -25,6 +25,7 @@ Item
 
     // force websocket (disable udp)
     property bool forceWebsocket: appData.wasm
+    property bool udpZlibSupported: false
 
     // alias for the underlying websocket's active property
     property alias active: socket.active
@@ -149,6 +150,22 @@ Item
         }
     }
 
+    function discoverUdp() {
+        udp.sendTextMessage(udpZlibSupported ? 'udp_discovery_zlib' : 'udp_discovery')
+    }
+
+    function connectUdp() {
+        const host = root.hostname
+        const port = root.port
+        doRequestAsync('GET', '/udp', '').then((response) => {
+            if(!root.isConnected || root.forceWebsocket || root.hostname !== host || root.port !== port) return
+            udpZlibSupported = response.protobuf_compression === 'zlib'
+            udp.hostname = host
+            udp.port = response.port
+            discoverUdp()
+        })
+    }
+
     // force message handling
     function handleMessage(msg) {
         Client.handleMessage(msg)
@@ -179,6 +196,7 @@ Item
 
             root.connected('Server connected')
 
+            root.sendTextMessage(JSON.stringify({'type': 'protobuf_capabilities', 'compression': 'zlib'}))
             root.isConnected = true
 
             // root.bytesRecv = 0
@@ -194,11 +212,7 @@ Item
                             )
             }
             else {
-                root.doRequestAsync("GET", "/udp", "")
-                .then((response) => {
-                          udp.hostname = root.hostname
-                          udp.port = response.port
-                      })
+                root.connectUdp()
             }
         }
 
@@ -206,6 +220,7 @@ Item
             root.isConnected = false
             root.isFinalized = false
             root.srvRtt = 0
+            root.udpZlibSupported = false
             udp.rebind()
         }
 
@@ -379,7 +394,7 @@ Item
         repeat: true
         running: true
         onTriggered: {
-            udp.sendTextMessage('udp_discovery')
+            root.discoverUdp()
         }
     }
 
@@ -433,7 +448,7 @@ Item
         }
         else {
             udp.rebind()
-            udp.sendTextMessage('udp_discovery')
+            if(root.isConnected) root.connectUdp()
         }
     }
 

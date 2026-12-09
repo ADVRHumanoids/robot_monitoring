@@ -41,14 +41,13 @@ import asyncio
 import copy
 import json
 import math
-import zlib
 
 import numpy as np
 from aiohttp import web
 
 from . import ros_utils
 from . import utils
-from .server import ServerBase
+from .server import ProtobufFrame, ServerBase
 from .proto import generic_pb2, nav_viz_pb2
 
 logger = logging.getLogger(__name__)
@@ -197,40 +196,39 @@ def grid_map_to_pb(msg, layer: str, name: str, center=None, size=0.0,
 
 
 def _encode_grid_map(pb, quality):
+    if quality == 'full':
+        return pb
+
     encoded = generic_pb2.Message()
     encoded.CopyFrom(pb)
     grid = encoded.nav_grid_map
-    grid.encoding = nav_viz_pb2.NavGridMap.ZLIB_U16
+    raw = np.frombuffer(grid.z, dtype='<u2').reshape(grid.ny, grid.nx)
+    cells = np.where(raw == 0xFFFF, np.nan, raw)
+    coarse = quality == 'low_bandwidth' and min(grid.nx, grid.ny) >= 2
+    if coarse:
+        cells = _block_average(cells, 2)
+        grid.ny, grid.nx = cells.shape
+        grid.x0 += grid.resolution / 2
+        grid.y0 += grid.resolution / 2
+        grid.resolution *= 2
 
-    if quality != 'full':
-        raw = np.frombuffer(grid.z, dtype='<u2').reshape(grid.ny, grid.nx)
-        cells = np.where(raw == 0xFFFF, np.nan, raw)
-        coarse = quality == 'low_bandwidth' and min(grid.nx, grid.ny) >= 2
-        if coarse:
-            cells = _block_average(cells, 2)
-            grid.ny, grid.nx = cells.shape
-            grid.x0 += grid.resolution / 2
-            grid.y0 += grid.resolution / 2
-            grid.resolution *= 2
+    valid = np.isfinite(cells)
+    heights = cells[valid]
+    lo = float(heights.min()) if heights.size else 0.0
+    hi = float(heights.max()) if heights.size else lo
+    step = max((hi - lo) / 254, 1e-6 / grid.z_scale)
+    # Include the rounding from the original uint16 encoding in the error budget.
+    if not heights.size or (step + 1) * grid.z_scale / 2 <= 0.01:
+        q = np.full(cells.shape, 0xFF, dtype=np.uint8)
+        q[valid] = np.rint((heights - lo) / step).astype(np.uint8)
+        grid.z_min += lo * grid.z_scale
+        grid.z_scale *= step
+        grid.encoding = nav_viz_pb2.NavGridMap.RAW_U8
+        grid.z = q.tobytes()
+    elif coarse:
+        grid.z = np.where(valid, np.rint(cells), 0xFFFF).astype('<u2').tobytes()
 
-        valid = np.isfinite(cells)
-        heights = cells[valid]
-        lo = float(heights.min()) if heights.size else 0.0
-        hi = float(heights.max()) if heights.size else lo
-        step = max((hi - lo) / 254, 1e-6 / grid.z_scale)
-        # Include the rounding from the original uint16 encoding in the error budget.
-        if not heights.size or (step + 1) * grid.z_scale / 2 <= 0.01:
-            q = np.full(cells.shape, 0xFF, dtype=np.uint8)
-            q[valid] = np.rint((heights - lo) / step).astype(np.uint8)
-            grid.z_min += lo * grid.z_scale
-            grid.z_scale *= step
-            grid.encoding = nav_viz_pb2.NavGridMap.ZLIB_U8
-            grid.z = q.tobytes()
-        elif coarse:
-            grid.z = np.where(valid, np.rint(cells), 0xFFFF).astype('<u2').tobytes()
-
-    grid.z = zlib.compress(grid.z, level=1)
-    return encoded.SerializeToString()
+    return encoded
 
 
 class _LightTf:
@@ -676,18 +674,18 @@ class NavVizHandler:
     # --- sending
 
     def _send(self, stream: _Stream, pb):
-        payloads = {}
+        frames = {}
         for ws, quality in stream.clients.items():
             if ws in stream.busy:
                 continue  # still sending the previous message: skip this one
-            if quality not in payloads:
-                payloads[quality] = pb.SerializeToString() if quality is None else _encode_grid_map(pb, quality)
+            if quality not in frames:
+                frames[quality] = ProtobufFrame(pb if quality is None else _encode_grid_map(pb, quality))
             stream.busy.add(ws)
-            self.srv.schedule_task(self._send_one(stream, ws, payloads[quality]))
+            self.srv.schedule_task(self._send_one(stream, ws, frames[quality]))
 
-    async def _send_one(self, stream: _Stream, ws, data: bytes):
+    async def _send_one(self, stream: _Stream, ws, frame: ProtobufFrame):
         try:
-            await ws.send_bytes(data)
+            await self.srv.ws_send_protobuf(ws, frame)
         except (ConnectionResetError, RuntimeError):
             stream.clients.pop(ws, None)
         except Exception as e:

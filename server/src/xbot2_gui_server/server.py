@@ -14,6 +14,8 @@ import sys
 import psutil
 import logging
 import time
+import struct
+import zlib
 import ssl 
 
 from . import utils
@@ -24,12 +26,40 @@ from . import mkcert
 from xbot2_gui_server.proto import generic_pb2, text_pb2
 
 
+class ProtobufFrame:
+    def __init__(self, msg):
+        self.raw = msg.SerializeToString()
+        self.compressed = None
+
+    def payload(self, compression):
+        if not compression:
+            return self.raw
+        if self.compressed is None:
+            # A zero tag cannot start a protobuf field. The rest matches Qt's qUncompress format.
+            self.compressed = struct.pack('!BI', 0, len(self.raw)) + zlib.compress(self.raw, level=1)
+        return self.compressed
+
+
+def _as_protobuf(msg):
+    if isinstance(msg, generic_pb2.Message):
+        return msg
+    pbmsg = generic_pb2.Message()
+    if isinstance(msg, dict):
+        msg = json.dumps(msg)
+    if isinstance(msg, str):
+        pbmsg.text.text = msg
+    return pbmsg
+
+
 class ServerBase:
 
     async def ws_send_to_all(self, msg, clients=None):
         raise NotImplementedError
 
     async def udp_send_to_all(self, msg, clients=None):
+        raise NotImplementedError
+
+    async def ws_send_protobuf(self, ws, frame: ProtobufFrame):
         raise NotImplementedError
 
     async def msg_send_to_all(self, msg, proto:str, clients=None):
@@ -76,15 +106,17 @@ class Xbot2WebServer(ServerBase):
         # websocket clients
         self.ws_clients = set()
         self.ws_udp_tunnel = set()
+        self.ws_zlib_clients = set()
 
         # ws callbacks
         self.ws_callbacks = list()
-        self.register_ws_coroutine(self.handle_ping_msg)
+        self.register_ws_coroutine(self.handle_transport_msg)
 
         # udp local endpoint
         self.udp : asyncudp.Socket = None
         self.udp_clients = set()  # set of pairs (addr, port)
         self.udp_clients_timeout = dict()
+        self.udp_zlib_clients = set()
         self.udp_msg_seq = 0
 
         # add routes
@@ -142,6 +174,9 @@ class Xbot2WebServer(ServerBase):
     def register_ws_coroutine(self, callback):
         self.ws_callbacks.append(callback)
 
+    async def ws_send_protobuf(self, ws, frame: ProtobufFrame):
+        await ws.send_bytes(frame.payload(ws in self.ws_zlib_clients))
+
     
     async def ws_send_to_all(self, msg, clients=None):
 
@@ -155,32 +190,13 @@ class Xbot2WebServer(ServerBase):
         if len(clients) == 0:
             return expired_clients
 
-        # wrap with protobuf if needed
-        pbmsg = generic_pb2.Message()
-        
-        if isinstance(msg, generic_pb2.Message):
-            pbmsg = msg
+        frame = ProtobufFrame(_as_protobuf(msg))
 
-        elif isinstance(msg, dict):
-            msg = json.dumps(msg)
-            pbmsg.text.text = msg
-
-        elif isinstance(msg, str):
-            pbmsg = generic_pb2.Message()
-            pbmsg.text.text = msg
-
-        # serialize msg to bytes
-        msg = pbmsg.SerializeToString()
-        
-        # print(f'sending ws message size {len(msg)} to {len(clients)} clients')
-        
-        
-        
         # iterate over sockets (one per client)
         for ws in clients:
          
             try:
-                await ws.send_bytes(msg)  
+                await self.ws_send_protobuf(ws, frame)
             except ConnectionResetError as e:
                 pass
             except Exception as e:
@@ -204,21 +220,7 @@ class Xbot2WebServer(ServerBase):
     
     async def udp_send_to_all(self, msg: str, clients=None):
 
-        # wrap with protobuf if needed
-        pbmsg = generic_pb2.Message()
-        
-        if isinstance(msg, generic_pb2.Message):
-            pbmsg = msg
-
-        elif isinstance(msg, dict):
-            msg = json.dumps(msg)
-            pbmsg.text.text = msg
-
-        elif isinstance(msg, str):
-            pbmsg = generic_pb2.Message()
-            pbmsg.text.text = msg
-
-        # here we have a protobuf message
+        pbmsg = _as_protobuf(msg)
 
         # tunnel udp via ws for wasm clients
         await self.ws_send_to_all(pbmsg, self.ws_udp_tunnel)
@@ -240,11 +242,11 @@ class Xbot2WebServer(ServerBase):
         
         # set sequence number and serialize msg to bytes
         pbmsg.seq = self.udp_msg_seq
-        msg = pbmsg.SerializeToString()
+        frame = ProtobufFrame(pbmsg)
         self.udp_msg_seq += 1
         
         for addr in clients:
-            self.udp.sendto(msg, addr)
+            self.udp.sendto(frame.payload(addr in self.udp_zlib_clients), addr)
 
         return expired_clients
 
@@ -323,7 +325,7 @@ class Xbot2WebServer(ServerBase):
                     udp_to_remove.add(addr)
 
             # iterate over sockets (one per client)
-            for ws in self.ws_clients:
+            for ws in list(self.ws_clients):
                 
                 try:
                     await ws.send_str(msg_str)  
@@ -334,20 +336,13 @@ class Xbot2WebServer(ServerBase):
                     logger.exception(f'ws heartbeat send failed: {type(e).__name__}: {e}')
             
             for ws in ws_to_remove:
-                try:
-                    self.ws_clients.remove(ws)
-                except KeyError:
-                    print('ws already removed')
-                
-                try:
-                    self.ws_udp_tunnel.remove(ws)
-                except KeyError:
-                    pass
+                self._forget_websocket(ws)
 
             for addr in udp_to_remove:
-                self.udp_clients.remove(addr)
-                del self.udp_clients_timeout[addr]
-                    
+                if self.udp_clients_timeout.get(addr, 0) <= time.time():
+                    self.udp_clients.discard(addr)
+                    self.udp_zlib_clients.discard(addr)
+                    self.udp_clients_timeout.pop(addr, None)
 
             # periodic loop at 10 Hz
             await asyncio.sleep(0.666)
@@ -375,14 +370,19 @@ class Xbot2WebServer(ServerBase):
 
         # add new connection
         self.ws_clients.add(ws)
-        await self.log(f'new client connected (total is {len(self.ws_clients)})')
-
-        # start receiver task
-        await self.websocket_receiver(ws)
+        try:
+            await self.log(f'new client connected (total is {len(self.ws_clients)})')
+            await self.websocket_receiver(ws)
+        finally:
+            self._forget_websocket(ws)
 
         return ws
 
-    
+    def _forget_websocket(self, ws):
+        self.ws_clients.discard(ws)
+        self.ws_udp_tunnel.discard(ws)
+        self.ws_zlib_clients.discard(ws)
+
     async def websocket_receiver(self, ws):
 
         async for msg in ws:
@@ -399,12 +399,18 @@ class Xbot2WebServer(ServerBase):
                 break
 
 
-    async def handle_ping_msg(self, msg, proto, ws):
+    async def handle_transport_msg(self, msg, proto, ws):
         
         if msg['type'] == 'ping':
             await self.msg_send_to_all(json.dumps(msg), proto=proto, clients=[ws])
         
-        if msg['type'] == 'request_ws_udp_tunnel':
+        if msg['type'] == 'protobuf_capabilities' and proto == 'ws':
+            if msg.get('compression') == 'zlib':
+                self.ws_zlib_clients.add(ws)
+            else:
+                self.ws_zlib_clients.discard(ws)
+
+        if msg['type'] == 'request_ws_udp_tunnel' and proto == 'ws':
             print(f'set websocket as udp tunnel ({ws})')
             self.ws_udp_tunnel.add(ws)
             
@@ -435,7 +441,8 @@ class Xbot2WebServer(ServerBase):
             {
                 'success': True,
                 'message': f'server udp port is {port}',
-                'port': port
+                'port': port,
+                'protobuf_compression': 'zlib',
             }
         ))
     
@@ -462,31 +469,28 @@ class Xbot2WebServer(ServerBase):
                 # update timeout for this client
                 self.udp_clients_timeout[addr] = time.time() + 10.0
 
-                # handle udp discovery messages
-                if msg == 'udp_discovery' and addr not in self.udp_clients:
+                if msg in ('udp_discovery', 'udp_discovery_zlib'):
+                    if msg == 'udp_discovery_zlib':
+                        self.udp_zlib_clients.add(addr)
+                    else:
+                        self.udp_zlib_clients.discard(addr)
+                    if addr not in self.udp_clients:
+                        self.udp_clients.add(addr)
+                        await self.log(f'added udp client at {addr}, total is {len(self.udp_clients)}')
+                    continue
 
-                    self.udp_clients.add(addr)
+                try:
+                    msg = json.loads(msg)
+                except Exception as e:
+                    logger.error(f'error decoding udp message from {addr}: {e}; msg was {msg[:200]!r}')
+                    continue
 
-                    await self.log(f'added udp client at {addr}, total is {len(self.udp_clients)}')
-
-                # handle general messages
-                if msg != 'udp_discovery':
-                    
+                for wcoro in self.ws_callbacks:
                     try:
-                        msg = json.loads(msg)
+                        await wcoro(msg, 'udp', addr)
                     except Exception as e:
-                        logger.error(f'error decoding udp message from {addr}: {e}; msg was {msg[:200]!r}')
-                        continue
-
-
-                    # invoke registered callbacks
-                    for wcoro in self.ws_callbacks:
-                        try:
-                            await wcoro(msg, 'udp', addr)
-                        except Exception as e:
-                            logger.exception(f'{wcoro.__func__.__qualname__} failed on udp message '
-                                             f'{msg.get("type") if isinstance(msg, dict) else ""!r}: {type(e).__name__}: {e}')
-
+                        logger.exception(f'{wcoro.__func__.__qualname__} failed on udp message '
+                                         f'{msg.get("type") if isinstance(msg, dict) else ""!r}: {type(e).__name__}: {e}')
 
             except asyncudp.ClosedError as e:
 

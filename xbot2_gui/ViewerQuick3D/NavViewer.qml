@@ -128,6 +128,7 @@ Rectangle {
         function onNavPoseReceived(msg) {
             let p = msg.pos
             let q = msg.rot  // x y z w
+            robot.referenceLink = msg.childFrame
             robotPose.position = Qt.vector3d(p[0], p[1], p[2])
             robotPose.rotation = Qt.quaternion(q[3], q[0], q[1], q[2])
             root._hasPose = true

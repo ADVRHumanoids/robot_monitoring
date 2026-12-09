@@ -18,6 +18,8 @@ Node {
     // use the urdf material colors where defined, 'color' elsewhere
     property bool useUrdfColors: false
 
+    property string referenceLink
+
     property alias jointNames: robotModel.jointNames
 
     property alias ndof: robotModel.ndof
@@ -31,6 +33,11 @@ Node {
     signal modelChanged()
 
     onQChanged: updateQ(q)
+    onReferenceLinkChanged: {
+        if(visualRepeater.count > 0) {
+            updateQ(q)
+        }
+    }
 
     function updateQ(q) {
         Logic.updateQ(q)

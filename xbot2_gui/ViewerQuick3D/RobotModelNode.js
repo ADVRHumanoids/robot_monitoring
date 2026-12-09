@@ -50,13 +50,15 @@ function updateTf() {
 
 
 function getPose(model, linkName) {
-
-    let pose = model.getPose(linkName)
+    const pose = model.getPose(linkName)
+    if(pose.translation.length === 0) {
+        return null
+    }
 
     return {
-        'translation': Qt.vector3d(pose.translation[0],
-                                   pose.translation[1],
-                                   pose.translation[2]),
+        'translation': Qt.vector3d(pose.translation[0] * 100,
+                                   pose.translation[1] * 100,
+                                   pose.translation[2] * 100),
         'rotation': Qt.quaternion(pose.rotation[0],
                                   pose.rotation[1],
                                   pose.rotation[2],
@@ -73,22 +75,20 @@ function updateQ(q) {
 
     robotModel.setJointPosition(q)
 
+    // The parent node already carries the live pose of the reference link.
+    const reference = root.referenceLink ? getPose(robotModel, root.referenceLink) : null
+    const inverseRotation = reference?.rotation.inverted()
+
     for(let i = 0; i < visualRepeater.count; i++) {
+        const obj = visualRepeater.objectAt(i)
+        const pose = getPose(robotModel, visualRepeater.model[i].linkName)
+        if(!pose) {
+            continue
+        }
 
-        let obj = visualRepeater.objectAt(i)
-
-        let linkName = visualRepeater.model[i].linkName || ''
-
-        let pose = robotModel.getPose(linkName)
-
-        obj.position = Qt.vector3d(pose.translation[0]*100,
-                                      pose.translation[1]*100,
-                                      pose.translation[2]*100)
-
-        obj.rotation = Qt.quaternion(pose.rotation[0],
-                                     pose.rotation[1],
-                                     pose.rotation[2],
-                                     pose.rotation[3],)
+        obj.position = reference ? inverseRotation.times(pose.translation.minus(reference.translation))
+                                 : pose.translation
+        obj.rotation = reference ? inverseRotation.times(pose.rotation) : pose.rotation
     }
 }
 
@@ -109,6 +109,9 @@ function createViewer() {
     .then((response) =>
           {
               visualRepeater.model = makeModel(response)
+              if(root.referenceLink) {
+                  updateQ(root.q)
+              }
           })
 
     .catch((err) => { console.error(err) })

@@ -12,17 +12,16 @@ function onObjectReceived(msg) {
 }
 
 function levelToColor(l) {
-    if(l === 0) {
-        return "#54E59A"
-    }
-    if(l === 1) {
-        return "#FFC65A"
-    }
-    if(l === 2) {
-        return "#FF647C"
-    }
-    if(l === 3) {
-        return "#8EABB9"
+    // always return a valid color: the level may be undefined (delegate being
+    // created or recycled) or of an unexpected type/value
+    if (l === undefined || l === null)
+        return "transparent"
+    switch (Number(l)) {
+    case 0: return "#54E59A"  // ok
+    case 1: return "#FFC65A"  // warning
+    case 2: return "#FF647C"  // error
+    case 3: return "#8EABB9"  // stale
+    default: return "transparent"  // no level (yet)
     }
 }
 

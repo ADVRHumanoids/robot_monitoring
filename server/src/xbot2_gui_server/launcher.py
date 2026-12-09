@@ -316,7 +316,12 @@ class Launcher:
             await asyncio.sleep(1./self.rate)
 
             try:
+                t0 = time.monotonic()
                 status = await self.status()
+                elapsed = time.monotonic() - t0
+                if elapsed > 1.0:
+                    # a slow poll delays every process update (see client staleness timer)
+                    logger.warning('launcher status poll took %.2f s', elapsed)
                 errors.ok()
             except asyncio.CancelledError:
                 raise

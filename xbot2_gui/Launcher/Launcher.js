@@ -162,8 +162,8 @@ function onProcessStatusReceived(msg) {
 
     // handle status
     processStatusMap[msg.name] = msg.status
+    processStatusTime[msg.name] = Date.now()
     processStatusMapChanged()
-    processStatusTimer.restart()
 }
 
 

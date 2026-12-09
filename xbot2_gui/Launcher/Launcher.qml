@@ -24,12 +24,27 @@ MultiPaneResponsiveLayout {
 
     property var processInfoMap: Object()
 
+    // time (ms) of the last status received, per process
+    property var processStatusTime: Object()
+
+    // drop the status of the processes not updated recently, to avoid showing stale data;
+    // each process expires on its own, so one slow update does not reset the others
     Timer {
         id: processStatusTimer
-        interval: 2000
-        repeat: false
-        running: false
-        onTriggered: processStatusMap = {} // clear old status to avoid showing stale data
+        interval: 1000
+        repeat: true
+        running: true
+        onTriggered: {
+            let now = Date.now()
+            let changed = false
+            for (let name in processStatusMap) {
+                if (now - (processStatusTime[name] ?? 0) > 5000) {
+                    delete processStatusMap[name]
+                    changed = true
+                }
+            }
+            if (changed) processStatusMapChanged()
+        }
     }
 
     Drawer {

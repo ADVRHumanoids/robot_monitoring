@@ -242,6 +242,7 @@ Item {
             showLocalPlan: showLocalPlanChk.checked
             showGlobalPlan: showGlobalPlanChk.checked
             viewMode: viewModeCombo.currentText
+            cameraInputEnabled: !leftPad.active && !rightPad.active
         }
     }
 
@@ -286,6 +287,53 @@ Item {
     property real maxLinearV: maxSpeedLinearSpinBox.value
     property alias maxAngularV: root.maxLinearV
     property alias currentTask: setupCard.currentTask
+
+    property bool padHintDismissed: false
+
+    Timer {
+        id: padHintTimer
+        interval: 3000
+    }
+
+    onVisibleChanged: {
+        if(visible) {
+            padHintDismissed = false
+            padHintTimer.restart()
+        }
+        else {
+            padHintTimer.stop()
+        }
+    }
+
+    component VirtualPad: Pad {
+        showOnlyWhilePressed: true
+        backgroundColor: 'transparent'
+
+        onActiveChanged: if(active) root.padHintDismissed = true
+
+        Label {
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width)
+            padding: 8
+            leftPadding: 12
+            rightPadding: 12
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            color: 'white'
+            text: qsTr("Hold and drag to move")
+            opacity: padHintTimer.running ? 1 : 0
+            visible: !root.padHintDismissed && opacity > 0
+
+            background: Rectangle {
+                color: Qt.rgba(0, 0, 0, 0.65)
+                radius: 8
+            }
+
+            Behavior on opacity {
+                NumberAnimation { duration: 180 }
+            }
+        }
+    }
 
     RowLayout {
 
@@ -381,7 +429,7 @@ Item {
 
     }
 
-    Pad  {
+    VirtualPad {
 
         id: leftPad
 
@@ -389,8 +437,6 @@ Item {
         horizontalOnly: !chkX.checked
 
         side: 200
-
-        backgroundColor: Qt.rgba(1, 1, 1, 0.005)
 
         onJoystickMoved: function (x, y) {
             vref[0] = y*maxLinearV
@@ -400,15 +446,13 @@ Item {
 
     }
 
-    Pad  {
+    VirtualPad {
 
         id: rightPad
 
         horizontalOnly: true
 
         side: 200
-
-        backgroundColor: leftPad.backgroundColor
 
         onJoystickMoved: function(x, y) {
             vref[5] = -x*maxAngularV
@@ -467,6 +511,7 @@ Item {
     Component.onCompleted:  {
         gamepadIfc = CommonProperties.gamepad.registerGamepad('joy')
         updateVideoSource()
+        if(visible) padHintTimer.start()
     }
 }
 

@@ -16,6 +16,7 @@ Item {
     property real joyY: 0
     property alias joyPressed: mouseArea.containsPress
     property bool active
+    property bool showOnlyWhilePressed: false
     property alias backgroundColor: area.color
 
     //
@@ -34,6 +35,18 @@ Item {
     implicitWidth: 200
     implicitHeight: 200
 
+    function finishPress() {
+        if(!active) return
+
+        outer.animatePosChange = true
+        active = false
+        returnAnimation.restart()
+        joystickMoved(0, 0)
+    }
+
+    onVisibleChanged: if(!visible) finishPress()
+    onEnabledChanged: if(!enabled) finishPress()
+
     Rectangle {
 
         id: area
@@ -51,21 +64,17 @@ Item {
             z: 1
 
             onPressed: {
-                returnAnimation.stop();
+                returnAnimation.stop()
                 outer.animatePosChange = false
-                root.active = true
                 offsetX = mouseArea.mouseX
                 offsetY = mouseArea.mouseY
                 outer.x = mouseArea.mouseX - outer.width/2
                 outer.y = mouseArea.mouseY - outer.height/2
+                root.setXY(0, 0)
+                root.active = true
             }
 
-            onReleased: {
-                outer.animatePosChange = true
-                root.active = false
-                returnAnimation.restart()
-                joystickMoved(0, 0)
-            }
+            onReleased: root.finishPress()
 
             property real offsetX
             property real offsetY
@@ -95,6 +104,7 @@ Item {
             height: horizontalOnly ? root.side/4. + 10 : root.side
             radius: root.side/2.
             color: CommonProperties.colors.primary
+            visible: !root.showOnlyWhilePressed || root.active
             opacity: root.active ? 1 : 0.3
 
 
@@ -201,6 +211,8 @@ Item {
 
     mouseArea.onPositionChanged: Qt.callLater(function(){
 
+        if(!root.active || !mouseArea.containsPress) return
+
         if (mouseArea.fingerInBounds) {
             inner.anchors.horizontalCenterOffset = mouseArea.mcx
             inner.anchors.verticalCenterOffset = mouseArea.mcy
@@ -214,7 +226,7 @@ Item {
         // Fire the signal to indicate the joystick has moved
         angle = Math.atan2(-mouseArea.mcy, mouseArea.mcx)
 
-        if(mouseArea.fingerInBounds && mouseArea.containsPress) {
+        if(mouseArea.fingerInBounds) {
             joystickMoved(
                         verticalOnly ? 0 : Math.cos(angle) * Math.sqrt(mouseArea.fingerDistance2) / mouseArea.distanceBound,
                         horizontalOnly ? 0 : Math.sin(angle) * Math.sqrt(mouseArea.fingerDistance2) / mouseArea.distanceBound
@@ -229,7 +241,7 @@ Item {
 
     Timer {
         repeat: root.repeat
-        running: root.joyPressed
+        running: root.active
         interval: 50
         onTriggered: {
             root.joystickMoved(joyX, joyY)

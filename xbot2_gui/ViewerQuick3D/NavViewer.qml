@@ -22,6 +22,7 @@ Rectangle {
 
     // camera: 'chase' (behind the robot), 'top' (from above, robot heading up), 'free' (orbit)
     property string viewMode: 'chase'
+    property bool cameraInputEnabled: true
     property real distance: 6.0  // m, camera to robot
     property real pitch: viewMode === 'top' ? -89 : -30  // deg
 
@@ -273,12 +274,14 @@ Rectangle {
             camera: camera
             origin: cameraPivot
             enabled: root.viewMode === 'free'
+            // The orbit drag handler can take the pointer from a pressed joypad.
+            mouseEnabled: root.cameraInputEnabled
         }
 
         // zoom (chase, top; in free mode the orbit controller zooms): wheel, or a
         // two-finger pinch where nothing above the view (e.g. the joypads) takes the touches
         WheelHandler {
-            enabled: root.viewMode !== 'free'
+            enabled: root.cameraInputEnabled && root.viewMode !== 'free'
             onWheel: function(event) {
                 if(event.angleDelta.y > 0) root.zoomIn()
                 else root.zoomOut()
@@ -286,7 +289,7 @@ Rectangle {
         }
 
         PinchHandler {
-            enabled: root.viewMode !== 'free'
+            enabled: root.cameraInputEnabled && root.viewMode !== 'free'
             target: null
             minimumPointCount: 2
             maximumPointCount: 2

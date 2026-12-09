@@ -59,6 +59,11 @@ void HeightMapGeometry::setGridMap(const NavGridMap &msg)
     m_x0 = msg.x0();
     m_y0 = msg.y0();
     m_stamp = msg.stamp();
+    if(m_frame != msg.frame())
+    {
+        m_frame = msg.frame();
+        m_colorRangeTimer.invalidate();
+    }
 
     const float zmin = msg.zMin();
     const float zscale = msg.zScale();
@@ -78,12 +83,14 @@ void HeightMapGeometry::clearMap()
 {
     m_nx = m_ny = 0;
     m_z.clear();
+    m_colorRangeTimer.invalidate();
     rebuild();
 }
 
 void HeightMapGeometry::setColorMin(float v)
 {
     m_colorMin = v;
+    m_colorRangeTimer.invalidate();
     emit colorRangeChanged();
     if(!m_autoColorRange) rebuild();
 }
@@ -91,13 +98,16 @@ void HeightMapGeometry::setColorMin(float v)
 void HeightMapGeometry::setColorMax(float v)
 {
     m_colorMax = v;
+    m_colorRangeTimer.invalidate();
     emit colorRangeChanged();
     if(!m_autoColorRange) rebuild();
 }
 
 void HeightMapGeometry::setAutoColorRange(bool v)
 {
+    if(m_autoColorRange == v) return;
     m_autoColorRange = v;
+    m_colorRangeTimer.invalidate();
     emit colorRangeChanged();
     rebuild();
 }
@@ -142,10 +152,28 @@ void HeightMapGeometry::rebuild()
             vlo = mid - MIN_SPAN / 2;
             vhi = mid + MIN_SPAN / 2;
         }
-        if(vlo != m_colorMin || vhi != m_colorMax)
+        constexpr float DEAD_BAND = 0.05f;  // m
+        constexpr double TIME_CONSTANT = 3.0;  // s
+        const bool initialized = m_colorRangeTimer.isValid();
+        const float alpha = initialized
+            ? float(-std::expm1(-m_colorRangeTimer.nsecsElapsed() * 1e-9 / TIME_CONSTANT))
+            : 1.0f;
+        m_colorRangeTimer.start();
+
+        // Compare with the last accepted target so smoothing can finish inside the dead band.
+        if(!initialized || std::abs(vlo - m_targetColorMin) >= DEAD_BAND
+                        || std::abs(vhi - m_targetColorMax) >= DEAD_BAND)
         {
-            m_colorMin = vlo;
-            m_colorMax = vhi;
+            m_targetColorMin = vlo;
+            m_targetColorMax = vhi;
+        }
+
+        const float colorMin = std::lerp(m_colorMin, m_targetColorMin, alpha);
+        const float colorMax = std::lerp(m_colorMax, m_targetColorMax, alpha);
+        if(colorMin != m_colorMin || colorMax != m_colorMax)
+        {
+            m_colorMin = colorMin;
+            m_colorMax = colorMax;
             emit colorRangeChanged();
         }
     }

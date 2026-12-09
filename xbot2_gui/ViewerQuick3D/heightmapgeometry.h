@@ -1,6 +1,7 @@
 #ifndef HEIGHTMAPGEOMETRY_H
 #define HEIGHTMAPGEOMETRY_H
 
+#include <QElapsedTimer>
 #include <QQuick3DGeometry>
 #include <QtQml/qqmlregistration.h>
 
@@ -15,7 +16,7 @@ class HeightMapGeometry : public QQuick3DGeometry
     Q_OBJECT
     QML_ELEMENT
 
-    // color range (m); with autoColorRange, set from the data's 2nd-98th percentiles
+    // color range (m); with autoColorRange, follows the data's 2nd–98th percentiles
     Q_PROPERTY(float colorMin READ colorMin WRITE setColorMin NOTIFY colorRangeChanged)
     Q_PROPERTY(float colorMax READ colorMax WRITE setColorMax NOTIFY colorRangeChanged)
     Q_PROPERTY(bool autoColorRange READ autoColorRange WRITE setAutoColorRange NOTIFY colorRangeChanged)
@@ -54,10 +55,14 @@ private:
     int m_nx = 0, m_ny = 0;
     float m_res = 0, m_x0 = 0, m_y0 = 0;
     QList<float> m_z;  // NaN = no data
+    QString m_frame;
 
     float m_colorMin = -0.5f;
     float m_colorMax = 0.5f;
     bool m_autoColorRange = true;
+    float m_targetColorMin = 0;
+    float m_targetColorMax = 0;
+    QElapsedTimer m_colorRangeTimer;
 
     int m_validCells = 0;
     double m_stamp = 0;

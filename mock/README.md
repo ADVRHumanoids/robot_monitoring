@@ -22,7 +22,8 @@ Browser / native GUI
 Requirements: Docker Engine, Docker Compose v2 with additional build contexts,
 and a checkout of the current `concert_launcher` alongside the workspace. The
 host needs no ROS, Python packages, SSH configuration, Node.js, or robot assets.
-The first build downloads Ubuntu/ROS and Python dependencies.
+The first build downloads Ubuntu/ROS and Python dependencies. Compose also pulls
+the MediaMTX image with FFmpeg for the mock camera.
 
 From this repository:
 
@@ -55,12 +56,30 @@ Set `MOCK_NUM_JOINTS` to a positive integer. The default is six. Run `up` again
 to apply a new count to the robot and GUI server. The smoke check reads the
 running lab's configuration.
 
-The default project is `xbot2-mock`, the private bridge network uses ROS domain
-77, and only the GUI's TCP/UDP port is published, bound to 127.0.0.1. The
-production command API is unauthenticated. Keep this binding for local testing.
+The default project is `xbot2-mock`. The private bridge network uses ROS domain
+77. The GUI's TCP/UDP port and both camera ports bind to 127.0.0.1 by default.
+The production command API is unauthenticated. Keep the GUI binding local for testing.
 The robot and perception containers need `NET_ADMIN` to toggle their own
-network interfaces. Set `COMPOSE_PROJECT_NAME`, `MOCK_IMAGE`, `MOCK_PORT` and
-`MOCK_ROS_DOMAIN_ID` to run a second lab alongside the first.
+network interfaces. Set `COMPOSE_PROJECT_NAME`, `MOCK_IMAGE`, `MOCK_PORT`,
+`MOCK_ROS_DOMAIN_ID`, `MOCK_RTSP_PORT`, and `MOCK_CAMERA_API_PORT` to run a second
+lab alongside the first.
+
+## Mock camera in Joy
+
+`mock/mockctl up` starts a moving 720p H.264 test pattern at
+`rtsp://127.0.0.1:8554/mock-camera`. MediaMTX lists the stream at
+`http://127.0.0.1:9997/v3/paths/list`.
+
+In the desktop GUI, open **Joy**, expand the task card, and use **localhost**
+under **Video sources**. Click **Refresh**, select `mock-camera`, and turn on
+**Video**. With the 3D view open, the feed appears as an overlay at the bottom.
+Joy's stream selector uses RTSP port 8554 and accepts a custom discovery port
+as `host:port`.
+
+```bash
+curl -fsS http://127.0.0.1:9997/v3/paths/list
+ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/mock-camera
+```
 
 ## Operate and inject failures
 
@@ -135,7 +154,7 @@ The lab covers the core HTTP, UDP and WebSocket APIs used by the bundled
 monitor and the separately distributed Qt client. The mock robot uses
 synthetic telemetry and a simple position model.
 
-All code/configuration is copied into the image. Re-run `up` after source edits;
-there are no mutable source mounts. Keys and launcher cache are in dedicated
-Compose volumes. Process output and helper files live inside the disposable
-remote machines under `/home/mock/runtime`.
+ROS and GUI code/configuration is copied into the mock image. Re-run `up` after
+source edits. The camera configuration is mounted read-only. Keys and launcher
+cache are in dedicated Compose volumes. Process output and helper files live
+inside the disposable remote machines under `/home/mock/runtime`.

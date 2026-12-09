@@ -34,6 +34,21 @@ services:
     depends_on:
       keys: {condition: service_completed_successfully}
     healthcheck: *ssh-health
+  camera:
+    image: bluenviron/mediamtx:1.22.1-ffmpeg
+    networks: [lab]
+    ports:
+      - '127.0.0.1:${MOCK_RTSP_PORT:-8554}:8554'
+      - '127.0.0.1:${MOCK_CAMERA_API_PORT:-9997}:9997'
+    volumes:
+      - ./mediamtx.yaml:/mediamtx.yml:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- -T 2 http://127.0.0.1:9997/v3/paths/get/mock-camera | grep -q '"ready":true'
+      interval: 3s
+      timeout: 3s
+      retries: 15
   gui:
     <<: *common
     environment:

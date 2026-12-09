@@ -85,6 +85,7 @@ Item
     property alias bytesRecvCounters: pb.recvBytes
     property alias numMsgCounters: pb.numMsg
     property int bytesRecv: pb.recvBytes.all
+    readonly property real rxKbps: rxRateTimer.rxKbps
     property int bytesSent: 0
     property real srvRtt: 0
     property int jsMsgRecv: 0
@@ -204,6 +205,7 @@ Item
         onDisconnected: {
             root.isConnected = false
             root.isFinalized = false
+            root.srvRtt = 0
             udp.rebind()
         }
 
@@ -320,6 +322,34 @@ Item
         finalized()
     }
 
+
+    Timer {
+        id: rxRateTimer
+        interval: 1000
+        repeat: true
+        running: root.isConnected
+
+        property real rxKbps: 0
+        property real lastSampleMs: 0
+        property int lastBytes: 0
+
+        onRunningChanged: {
+            rxKbps = 0
+            lastBytes = root.bytesRecv
+            lastSampleMs = Date.now()
+        }
+
+        onTriggered: {
+            const now = Date.now()
+            const elapsedMs = now - lastSampleMs
+            const bytes = root.bytesRecv
+            // A signed 32-bit counter can wrap during a long session.
+            const deltaBytes = (bytes - lastBytes) >>> 0
+            rxKbps = elapsedMs > 0 ? deltaBytes * 8 / elapsedMs : 0
+            lastBytes = bytes
+            lastSampleMs = now
+        }
+    }
 
     Timer {
         id: pingTimer

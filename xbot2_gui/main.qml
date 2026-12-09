@@ -87,6 +87,7 @@ ApplicationWindow {
     }
 
     MonWidget {
+        client: client
         expanded: layout.expanded
         anchors {
             left: parent.left

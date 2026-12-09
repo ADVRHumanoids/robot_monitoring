@@ -87,6 +87,10 @@ Card1 {
                 if(showTotalSwitch.checked) {
                     comp.value1 = `${msgs} msgs`
                 }
+                else if(title === 'nav') {
+                    // Nav streams pause while their views are hidden.
+                    comp.value1 = `${msgs - comp.oldMsgs} msgs/s · ${msgs} total`
+                }
                 else {
                     comp.value1 = `${msgs - comp.oldMsgs} msgs`
                 }

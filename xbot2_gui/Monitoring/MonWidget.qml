@@ -160,6 +160,28 @@ Control {
                 }
 
             }
+
+            ColumnLayout {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                spacing: 1
+
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pointSize: 7
+                    text: qsTr("RX %1 Mbit/s").arg(root.client?.isConnected
+                                                  ? (root.client.rxKbps / 1000).toFixed(2) : "–")
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pointSize: 7
+                    text: qsTr("Ping %1 ms").arg(root.client?.isConnected && root.client.srvRtt > 0
+                                                ? root.client.srvRtt.toFixed(1) : "–")
+                }
+            }
         }
 
     }
@@ -184,7 +206,4 @@ Control {
         }
     }
 
-    Connections {
-        target: client
-    }
 }

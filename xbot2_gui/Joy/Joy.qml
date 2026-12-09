@@ -215,14 +215,8 @@ Item {
 
     }
 
-    // the video stream, or the 3D view (robot, height map, plans) in its place
     function updateVideoSource() {
-        video.source = setupCard.videoEnabled && !navViewBtn.checked ? setupCard.videoStream : ''
-    }
-
-    Connections {
-        target: navViewBtn
-        function onCheckedChanged() { root.updateVideoSource() }
+        video.source = root.visible && setupCard.videoEnabled ? setupCard.videoStream : ''
     }
 
     Loader {
@@ -257,30 +251,13 @@ Item {
     }
 
     VideoStream {
-
         id: video
-
         z: -1
-
-        visible: !navViewBtn.checked
-
-        anchors.fill: parent
-
-        source: setupCard.videoStream
-
-        // Connections {
-        //     target: client
-        //     function onObjectReceived(msg) {
-        //         if(msg.type !== 'video_rtsp_url') {
-        //             return
-        //         }
-        //         if(msg.stream_name !== setupCard.videoStream) {
-        //             return
-        //         }
-        //         video.source = msg.url
-        //     }
-        // }
-
+        visible: setupCard.videoEnabled && setupCard.videoStream !== ''
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        width: navViewBtn.checked ? parent.width / 3 : parent.width
+        height: navViewBtn.checked ? Math.min(parent.height, width / aspectRatio) : parent.height
     }
 
     property var vref: [0, 0, 0, 0, 0, 0]
@@ -296,6 +273,7 @@ Item {
     }
 
     onVisibleChanged: {
+        updateVideoSource()
         if(visible) {
             padHintDismissed = false
             padHintTimer.restart()

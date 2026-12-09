@@ -9,6 +9,8 @@ Item {
 
     property bool autoPlay: true
 
+    readonly property real aspectRatio: videoOutput.sourceRect.width > 0 && videoOutput.sourceRect.height > 0
+                                        ? videoOutput.sourceRect.width / videoOutput.sourceRect.height : 16 / 9
     readonly property string errorString: player.errorString
 
     signal streamReady()
@@ -17,19 +19,24 @@ Item {
 
     function restart() {
         retryTimer.stop()
+        const streamSource = player.source
+        if(streamSource.toString() === '') return
         player.stop()
 
-        // Reassigning the source makes QMediaPlayer reopen FFmpeg's UDP input.
+        // Reassigning the source makes QMediaPlayer reopen FFmpeg's input.
         // Merely calling play() after a network timeout can leave the old
         // demuxer in its terminal error state.
-        const _source = player.source
-        player.source = ""
-        player.source = _source
+        player.source = ''
+        player.source = streamSource
     }
 
     onSourceChanged: {
-        if(source === '') player.stop()
-        if(autoPlay) player.play()
+        retryTimer.stop()
+        if(source.toString() === '') {
+            player.stop()
+        } else if(autoPlay) {
+            player.play()
+        }
     }
 
     //
@@ -83,11 +90,16 @@ Item {
     Column {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
+        width: parent.width
         Label {
+            width: parent.width
+            elide: Text.ElideRight
             text: `Source: ${player.source}`
         }
         Label {
             id: statusLabel
+            width: parent.width
+            elide: Text.ElideRight
         }
     }
 

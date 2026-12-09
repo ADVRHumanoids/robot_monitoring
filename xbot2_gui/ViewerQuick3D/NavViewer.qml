@@ -16,6 +16,7 @@ Rectangle {
 
     // layers
     property bool showHeightMap: true
+    property string heightMapQuality: 'balanced'
     property bool showLocalPlan: true
     property bool showGlobalPlan: true
 
@@ -53,7 +54,11 @@ Rectangle {
 
     function _send(type, streams) {
         if(streams.length > 0) {
-            client.sendTextMessage(JSON.stringify({'type': type, 'streams': streams}))
+            const request = {'type': type, 'streams': streams}
+            if(type === 'nav_viz_subscribe' && streams.includes('heightmap')) {
+                request.heightmap_quality = heightMapQuality
+            }
+            client.sendTextMessage(JSON.stringify(request))
         }
     }
 
@@ -71,6 +76,11 @@ Rectangle {
 
     onActiveChanged: _sync()
     onStreamsChanged: _sync()
+    onHeightMapQualityChanged: {
+        if(active && _subscribed.includes('heightmap')) {
+            _send('nav_viz_subscribe', ['heightmap'])
+        }
+    }
     Component.onCompleted: {
         _sync()
         _applyCamera()

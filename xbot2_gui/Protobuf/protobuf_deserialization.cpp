@@ -1,5 +1,52 @@
 #include "protobuf_deserialization.h"
 
+#include <QtEndian>
+#include <limits>
+
+namespace {
+
+bool decodeGridMap(NavGridMap &map)
+{
+    using Encoding = NavGridMap::Encoding;
+    const auto encoding = map.encoding();
+    if(encoding == Encoding::RAW_U16) return true;
+    if(encoding != Encoding::ZLIB_U16 && encoding != Encoding::ZLIB_U8) return false;
+
+    const quint64 cells = quint64(map.nx()) * map.ny();
+    const bool eightBit = encoding == Encoding::ZLIB_U8;
+    const quint64 bytesPerCell = eightBit ? 1 : 2;
+    if(cells == 0 || cells > quint64(std::numeric_limits<qsizetype>::max()) / 2
+                 || cells > std::numeric_limits<quint32>::max() / bytesPerCell)
+    {
+        return false;
+    }
+
+    const auto expected = quint32(cells * bytesPerCell);
+    // qUncompress expects a big-endian size hint before the standard zlib stream.
+    QByteArray packed(sizeof(expected), Qt::Uninitialized);
+    qToBigEndian(expected, packed.data());
+    packed.append(map.z());
+    QByteArray decoded = qUncompress(packed);
+    if(decoded.size() != expected) return false;
+
+    if(eightBit)
+    {
+        QByteArray expanded(qsizetype(cells) * 2, Qt::Uninitialized);
+        for(qsizetype i = 0; i < decoded.size(); ++i)
+        {
+            const uchar q = uchar(decoded.at(i));
+            qToLittleEndian<quint16>(q == 0xFF ? 0xFFFF : q, expanded.data() + 2 * i);
+        }
+        decoded = std::move(expanded);
+    }
+
+    map.setZ(std::move(decoded));
+    map.setEncoding(Encoding::RAW_U16);
+    return true;
+}
+
+}
+
 void ProtobufDeserializationWorker::processBinaryMessage(const QByteArray &msg)
 {
     if (!_msg.deserialize(&_serializer, msg))
@@ -53,7 +100,15 @@ void ProtobufDeserializationWorker::processBinaryMessage(const QByteArray &msg)
     {
         _counters.nav++;
         _bytes_recv.nav += msg.size();
-        emit navGridMapReceived(_msg.navGridMap());
+        auto map = _msg.navGridMap();
+        if(decodeGridMap(map))
+        {
+            emit navGridMapReceived(map);
+        }
+        else
+        {
+            qWarning("unable to decode navigation grid map");
+        }
     }
     else if(_msg.hasNavPath())
     {

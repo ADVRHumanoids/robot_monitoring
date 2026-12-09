@@ -105,6 +105,26 @@ Item {
                     bottomPadding: 3
                 }
 
+                Label {
+                    text: " height map quality"
+                    visible: showHeightMapChk.checked
+                    font.pointSize: 10
+                }
+
+                ComboBox {
+                    id: heightMapQualityCombo
+                    visible: showHeightMapChk.checked
+                    width: parent.width
+                    textRole: 'label'
+                    valueRole: 'value'
+                    currentIndex: 1
+                    model: [
+                        {label: qsTr("Full detail"), value: 'full'},
+                        {label: qsTr("Balanced"), value: 'balanced'},
+                        {label: qsTr("Low bandwidth"), value: 'low_bandwidth'}
+                    ]
+                }
+
                 CheckBox {
                     id: showLocalPlanChk
                     text: 'Local plan'
@@ -218,6 +238,7 @@ Item {
         sourceComponent: NavViewer {
             client: root.client
             showHeightMap: showHeightMapChk.checked
+            heightMapQuality: heightMapQualityCombo.currentValue || 'balanced'
             showLocalPlan: showLocalPlanChk.checked
             showGlobalPlan: showGlobalPlanChk.checked
             viewMode: viewModeCombo.currentText
@@ -228,6 +249,7 @@ Item {
         category: 'joy_nav_view'
         property alias enabled: navViewBtn.checked
         property alias heightMap: showHeightMapChk.checked
+        property alias heightMapQuality: heightMapQualityCombo.currentIndex
         property alias localPlan: showLocalPlanChk.checked
         property alias globalPlan: showGlobalPlanChk.checked
         property alias viewMode: viewModeCombo.currentIndex

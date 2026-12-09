@@ -6,6 +6,9 @@ Heavy data goes only to the websocket clients that asked for it:
     {"type": "nav_viz_subscribe", "streams": ["heightmap", "local_plan"]}
     {"type": "nav_viz_unsubscribe", "streams": [...]}   # no "streams": all of them
 
+Subscribe again with heightmap_quality set to full, balanced or low_bandwidth
+to change the grid-map encoding. The default is balanced.
+
 A stream's ROS subscription (and the TF listener) exists only while some client
 is subscribed to it. Each stream sends its latest data at most at its rate; a
 client still busy receiving the previous message skips the new one, so a slow
@@ -38,6 +41,7 @@ import asyncio
 import copy
 import json
 import math
+import zlib
 
 import numpy as np
 from aiohttp import web
@@ -45,7 +49,7 @@ from aiohttp import web
 from . import ros_utils
 from . import utils
 from .server import ServerBase
-from .proto import generic_pb2
+from .proto import generic_pb2, nav_viz_pb2
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +112,15 @@ def _quat_to_rot(q):
     ])
 
 
+def _block_average(z, k):
+    ny, nx = z.shape[0] // k, z.shape[1] // k
+    blocks = z[:ny * k, :nx * k].reshape(ny, k, nx, k)
+    valid = np.isfinite(blocks)
+    n = valid.sum(axis=(1, 3))
+    sums = np.where(valid, blocks, 0).sum(axis=(1, 3))
+    return np.divide(sums, n, out=np.full((ny, nx), np.nan, dtype=np.float32), where=n > 0)
+
+
 def grid_map_to_pb(msg, layer: str, name: str, center=None, size=0.0,
                    resolution=0.0) -> generic_pb2.Message:
     """grid_map_msgs/GridMap layer -> NavGridMap, cells x fastest in ascending x and y.
@@ -152,12 +165,7 @@ def grid_map_to_pb(msg, layer: str, name: str, center=None, size=0.0,
     # downsample
     k = max(1, int(round(resolution / res))) if resolution > 0 else 1
     if k > 1:
-        ny, nx = z.shape[0] // k, z.shape[1] // k
-        blocks = z[:ny * k, :nx * k].reshape(ny, k, nx, k)
-        valid = np.isfinite(blocks)
-        n = valid.sum(axis=(1, 3))
-        with np.errstate(invalid='ignore', divide='ignore'):
-            z = np.where(n > 0, np.where(valid, blocks, 0).sum(axis=(1, 3)) / n, np.nan).astype(np.float32)
+        z = _block_average(z, k)
         x0 += (k - 1) * res / 2
         y0 += (k - 1) * res / 2
         res *= k
@@ -186,6 +194,43 @@ def grid_map_to_pb(msg, layer: str, name: str, center=None, size=0.0,
     g.z_scale = scale
     g.z = q.tobytes()
     return pb
+
+
+def _encode_grid_map(pb, quality):
+    encoded = generic_pb2.Message()
+    encoded.CopyFrom(pb)
+    grid = encoded.nav_grid_map
+    grid.encoding = nav_viz_pb2.NavGridMap.ZLIB_U16
+
+    if quality != 'full':
+        raw = np.frombuffer(grid.z, dtype='<u2').reshape(grid.ny, grid.nx)
+        cells = np.where(raw == 0xFFFF, np.nan, raw)
+        coarse = quality == 'low_bandwidth' and min(grid.nx, grid.ny) >= 2
+        if coarse:
+            cells = _block_average(cells, 2)
+            grid.ny, grid.nx = cells.shape
+            grid.x0 += grid.resolution / 2
+            grid.y0 += grid.resolution / 2
+            grid.resolution *= 2
+
+        valid = np.isfinite(cells)
+        heights = cells[valid]
+        lo = float(heights.min()) if heights.size else 0.0
+        hi = float(heights.max()) if heights.size else lo
+        step = max((hi - lo) / 254, 1e-6 / grid.z_scale)
+        # Include the rounding from the original uint16 encoding in the error budget.
+        if not heights.size or (step + 1) * grid.z_scale / 2 <= 0.01:
+            q = np.full(cells.shape, 0xFF, dtype=np.uint8)
+            q[valid] = np.rint((heights - lo) / step).astype(np.uint8)
+            grid.z_min += lo * grid.z_scale
+            grid.z_scale *= step
+            grid.encoding = nav_viz_pb2.NavGridMap.ZLIB_U8
+            grid.z = q.tobytes()
+        elif coarse:
+            grid.z = np.where(valid, np.rint(cells), 0xFFFF).astype('<u2').tobytes()
+
+    grid.z = zlib.compress(grid.z, level=1)
+    return encoded.SerializeToString()
 
 
 class _LightTf:
@@ -275,7 +320,7 @@ class _Stream:
         self.cfg = cfg
         self.type = cfg['type']
         self.period = 1.0 / float(cfg.get('rate', 5.0))
-        self.clients = set()     # websockets
+        self.clients = {}       # websocket -> optional grid-map quality
         self.busy = set()        # websockets still sending this stream's previous msg
         self.sub = None
         self.latest = None       # latest ros msg, None once consumed
@@ -333,6 +378,9 @@ class NavVizHandler:
             return
 
         names = msg.get('streams') or list(self.streams.keys())
+        quality = msg.get('heightmap_quality')
+        if quality not in ('full', 'balanced', 'low_bandwidth'):
+            quality = 'balanced'
 
         for name in names:
             stream = self.streams.get(name)
@@ -340,10 +388,10 @@ class NavVizHandler:
                 await self.srv.log(f'nav_viz: unknown stream "{name}"', 1)
                 continue
             if op == 'nav_viz_subscribe':
-                stream.clients.add(sock)
+                stream.clients[sock] = quality if stream.type == 'grid_map' else None
                 self._start(stream)
             else:
-                stream.clients.discard(sock)
+                stream.clients.pop(sock, None)
 
         logger.debug(f'nav_viz: {op} {names}; clients per stream: ' +
               ', '.join(f'{n}={len(s.clients)}' for n, s in self.streams.items()))
@@ -363,17 +411,16 @@ class NavVizHandler:
             self._open(stream)
             while True:
                 # drop closed sockets; stop when nobody listens
-                stream.clients = set(ws for ws in stream.clients if not ws.closed)
+                stream.clients = {ws: quality for ws, quality in stream.clients.items() if not ws.closed}
                 if not stream.clients:
                     break
                 try:
                     pb = self._build(stream)
+                    if pb is not None:
+                        self._send(stream, pb)
                     stream.errors.ok()
                 except Exception as e:
                     stream.errors.error(e)
-                    pb = None
-                if pb is not None:
-                    self._send(stream, pb.SerializeToString())
                 await asyncio.sleep(stream.period)
         finally:
             self._close(stream)
@@ -628,18 +675,21 @@ class NavVizHandler:
 
     # --- sending
 
-    def _send(self, stream: _Stream, data: bytes):
-        for ws in list(stream.clients):
+    def _send(self, stream: _Stream, pb):
+        payloads = {}
+        for ws, quality in stream.clients.items():
             if ws in stream.busy:
                 continue  # still sending the previous message: skip this one
+            if quality not in payloads:
+                payloads[quality] = pb.SerializeToString() if quality is None else _encode_grid_map(pb, quality)
             stream.busy.add(ws)
-            self.srv.schedule_task(self._send_one(stream, ws, data))
+            self.srv.schedule_task(self._send_one(stream, ws, payloads[quality]))
 
     async def _send_one(self, stream: _Stream, ws, data: bytes):
         try:
             await ws.send_bytes(data)
         except (ConnectionResetError, RuntimeError):
-            stream.clients.discard(ws)
+            stream.clients.pop(ws, None)
         except Exception as e:
             logger.exception(f'nav_viz: {stream.name}: send error {type(e).__name__}: {e}')
         finally:

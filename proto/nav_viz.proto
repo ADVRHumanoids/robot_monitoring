@@ -6,6 +6,12 @@ syntax = "proto3";
 
 // 2.5D height map, regular grid, cells ordered x fastest (z[iy*nx + ix]).
 message NavGridMap {
+    enum Encoding {
+        RAW_U16 = 0;
+        ZLIB_U16 = 1;
+        ZLIB_U8 = 2;
+    }
+
     string name = 1;
     string frame = 2;
     double stamp = 3;
@@ -16,7 +22,8 @@ message NavGridMap {
     uint32 ny = 8;
     float z_min = 9;        // height = z_min + q * z_scale
     float z_scale = 10;
-    bytes z = 11;           // uint16 little endian q per cell, 0xFFFF = no data
+    bytes z = 11;          // uint16 little endian or uint8 q per cell, all ones = no data
+    Encoding encoding = 12;
 }
 
 // Polyline (e.g. a local or global plan).

@@ -95,6 +95,7 @@ Item {
                 Label {
                     text: ' layers'
                     font.pointSize: 10
+                    visible: false
                 }
 
                 CheckBox {
@@ -103,6 +104,7 @@ Item {
                     checked: true
                     topPadding: 3
                     bottomPadding: 3
+                    visible: false
                 }
 
                 Label {
@@ -131,6 +133,7 @@ Item {
                     checked: true
                     topPadding: 3
                     bottomPadding: 3
+                    visible: false
                 }
 
                 CheckBox {
@@ -139,11 +142,13 @@ Item {
                     checked: true
                     topPadding: 3
                     bottomPadding: 3
+                    visible: false
                 }
 
                 Item {
                     width: parent.width
                     height: 6
+                    visible: true
                 }
 
                 Label {
@@ -159,11 +164,6 @@ Item {
 
             }
 
-            Item {
-                width: parent.width
-                height: 6
-            }
-
             Label {
                 text: ' max speed'
                 font.pointSize: 10
@@ -172,8 +172,8 @@ Item {
             DoubleSpinBox {
                 id: maxSpeedLinearSpinBox
                 from: 0.0
-                to: 2.0
-                value: 0.2
+                to: 3.0
+                value: 1.0
                 onValueModified: function(v) {
                     maxLinearV = v
                 }
@@ -200,7 +200,7 @@ Item {
                 CheckBox {
                     id: chkY
                     text: 'Y'
-                    checked: true
+                    checked: false
                 }
             }
 

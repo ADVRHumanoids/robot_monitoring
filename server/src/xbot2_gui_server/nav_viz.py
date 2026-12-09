@@ -63,9 +63,9 @@ DEFAULT_CONFIG = {
             'type': 'grid_map',
             'topic': '/perception/elevation_mapping_node/elevation_map',
             'layer': 'elevation',
-            'size': 4.0,          # m, square around the robot; 0: whole map
+            'size': 0.0,          # m, square around the robot; 0: whole map
             'resolution': 0.0,    # m, coarser than the map's: block averages; 0: map's
-            'rate': 5.0,
+            'rate': 10.0,
         },
         'local_plan': {
             'type': 'path',

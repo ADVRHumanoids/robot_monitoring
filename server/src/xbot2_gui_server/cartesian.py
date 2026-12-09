@@ -13,7 +13,8 @@ from geometry_msgs.msg import TwistStamped, Twist
 try:
     from cartesian_interface_ros.srv import SetControlMode, GetTaskList, GetCartesianTaskInfo
 except ModuleNotFoundError:
-    pass
+    # no CartesIO: only plain Twist topics are offered
+    GetTaskList = None
 
 from .server import ServerBase
 from . import utils
@@ -55,18 +56,27 @@ class CartesianHandler:
             self.cmd_socket.connect(zmq_pub_remote)
 
     
+    @staticmethod
+    def _has_subscribers(topic):
+        try:
+            infos = ros_handle.node.get_subscriptions_info_by_topic(topic)
+        except Exception:
+            return False
+        return any(not i.node_name.startswith('xbot2_gui_server') for i in infos)
+
     @utils.handle_exceptions
     async def cartesian_get_task_list_handler(self, request):
 
-        res = GetTaskList.Response()
+        names, types = [], []
         
         # get cartesio tasks
-        try:
-            get_task_list = ros_handle.create_client(GetTaskList, 'cartesian/get_task_list')
-            res = await ros_handle.call(get_task_list, 0.2)
-            print(res)
-        except TimeoutError:
-            pass
+        if GetTaskList is not None:
+            try:
+                get_task_list = ros_handle.create_client(GetTaskList, 'cartesian/get_task_list')
+                res = await ros_handle.call(get_task_list, 0.2)
+                names, types = list(res.names), list(res.types)
+            except TimeoutError:
+                pass
 
         # get topic names from ros master
         topic_name_type_list = ros_handle.get_topic_names_and_types()
@@ -77,17 +87,21 @@ class CartesianHandler:
             if 'geometry_msgs/msg/Twist' in ttypes or 'geometry_msgs/Twist' == ttypes:
                 twist_topics.append(tname)
 
+        # topics someone listens to first (not counting this server's own nodes,
+        # e.g. nav_viz reading the commands), then by name
+        twist_topics.sort(key=lambda t: (not self._has_subscribers(t), t))
+
         # get topic names from ros master
         for tname in twist_topics:
-            res.names.append(tname)
-            res.types.append('SimpleTopic')
+            names.append(tname)
+            types.append('SimpleTopic')
 
         return web.Response(text=json.dumps(
             {
                 'success': True, 
                 'message': 'ok',
-                'names': res.names,
-                'types': res.types,
+                'names': names,
+                'types': types,
             }
         ))
 

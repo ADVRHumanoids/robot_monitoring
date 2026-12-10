@@ -5,6 +5,7 @@ import types
 
 import rclpy
 from rclpy.node import Node
+from rclpy.executors import SingleThreadedExecutor, TimeoutException, ShutdownException
 from rclpy.time import Time
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSHistoryPolicy, QoSDurabilityPolicy
 import ament_index_python
@@ -68,9 +69,15 @@ class Ros2Utils:
         self.node = Node('xbot2_gui_server')
         self.ros_version = 2
 
-        # node of the latest readers: no executor spins it (if one waited on the
-        # readers, it would take their messages first)
+        # services, actions, timers of self.node: run by spin_node, never blocking
+        self._executor = SingleThreadedExecutor()
+        self._executor.add_node(self.node)
+
+        # node of all subscriptions: no executor spins it. spin_node drains the queue of
+        # each create_subscription (sub -> callback), latest readers are read on demand
+        # (if an executor waited on them, it would take their messages first)
         self._reader_node = Node('xbot2_gui_server_readers')
+        self._drained_subs = dict()
         print('ROS2 initialized')
 
         # robot description subscriber if on ros2
@@ -104,18 +111,48 @@ class Ros2Utils:
         return Time.from_msg(ts).nanoseconds * 1e-9
 
 
-    async def spin_node(self, period_sec=0.01):
-        # an exception in a ros callback escapes spin_once: log it and keep spinning
+    async def spin_node(self, period_sec=0.005, max_handlers=100):
+        """Every period_sec, without ever waiting in the event loop: hand each callback
+        of create_subscription all the messages queued since the last time (KEEP_LAST
+        queue_size: with queue_size=1 only the newest), then run the ready services,
+        actions and timers of self.node.
+
+        Subscriptions are drained by taking from their queue directly: the executor
+        takes one message per subscription per wait, so a 1 kHz topic would fill its
+        queue and be delivered late (and at a lower rate)."""
+        # an exception in a ros callback is logged, the spinning goes on
         # (letting it through would end this task, and all ros processing with it)
         errors = ThrottledErrors(logger, 'ros callback')
-        while True:
+        while rclpy.ok():
+            for sub, callback in list(self._drained_subs.items()):
+                self._drain(sub, callback, errors)
+            for _ in range(max_handlers):
+                try:
+                    handler, _, _ = self._executor.wait_for_ready_callbacks(0)
+                except (TimeoutException, ShutdownException):
+                    break
+                handler()
+                if handler.exception() is not None:
+                    errors.error(handler.exception())
+            await asyncio.sleep(period_sec)
+
+    def _drain(self, sub, callback, errors):
+        # bounded: a publisher faster than the loop must not hold it here
+        for _ in range(max(sub.qos_profile.depth, 1) * 4):
+            if sub not in self._drained_subs:
+                return  # destroyed by a callback
             try:
-                rclpy.spin_once(self.node, timeout_sec=period_sec)
+                with sub.handle:
+                    r = sub.handle.take_message(sub.msg_type, sub.raw)
             except Exception as e:
-                if not rclpy.ok():
-                    raise
                 errors.error(e)
-            await asyncio.sleep(0.001)
+                return
+            if r is None:
+                return
+            try:
+                callback(r[0])
+            except Exception as e:
+                errors.error(e)
 
 
     def create_latest_reader(self, msg_class, name, best_effort=False, raw=False) -> LatestReader:
@@ -132,7 +169,11 @@ class Ros2Utils:
         return LatestReader(sub)
 
 
-    def create_subscription(self, msg_class, name, callback, queue_size, latch=False, best_effort=False):
+    def create_subscription(self, msg_class, name, callback, queue_size, latch=False, best_effort=False,
+                            raw=False):
+        """callback(msg) for every message (KEEP_LAST queue_size), called by spin_node in
+        the event loop; with raw=True msg is the serialized bytes (deserialize only what
+        is needed of a high rate topic)"""
         
         if latch:
             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL
@@ -151,10 +192,18 @@ class Ros2Utils:
             depth=queue_size
         )
         
-        return self.node.create_subscription(msg_class, name, callback, qos_profile=qos_profile)
+        # not spun: its callback is called by spin_node (see there)
+        sub = self._reader_node.create_subscription(msg_class, name, lambda _: None,
+                                                    qos_profile=qos_profile, raw=raw)
+        self._drained_subs[sub] = callback
+        return sub
     
     def destroy_subscription(self, sub):
-        self.node.destroy_subscription(sub)
+        """of create_subscription or create_latest_reader"""
+        if isinstance(sub, LatestReader):
+            sub = sub._sub
+        self._drained_subs.pop(sub, None)
+        self._reader_node.destroy_subscription(sub)
 
     def create_publisher(self, msg_class, name, queue_size):
         return self.node.create_publisher(msg_class, name, queue_size)

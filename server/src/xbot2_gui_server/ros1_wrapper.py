@@ -64,8 +64,15 @@ class Ros1Utils:
       reader._sub = rospy.Subscriber(name, msg_class, reader._on_msg, queue_size=1)
       return reader
 
-   def create_subscription(self, msg_class, name, callback, queue_size, latch=False, best_effort=False):
+   def create_subscription(self, msg_class, name, callback, queue_size, latch=False, best_effort=False,
+                           raw=False):
+      if raw:
+         raise NotImplementedError('raw subscriptions are ros2 only')
       return rospy.Subscriber(name, msg_class, callback, queue_size=queue_size)
+
+   def destroy_subscription(self, sub):
+      sub = getattr(sub, '_sub', sub)  # a latest reader
+      sub.unregister()
 
    def create_publisher(self, msg_class, name, queue_size):
       return rospy.Publisher(name, msg_class, queue_size=queue_size)

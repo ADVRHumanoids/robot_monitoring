@@ -150,7 +150,9 @@ class JointStateHandler:
         joint_info['jstate'] = js_msg
         joint_info['jnames'] = js_msg['name']
 
-        # aux
+        # aux (subscribed again on each request: drop the previous subscriptions)
+        for sub in self.aux_subs:
+            ros_handle.destroy_subscription(sub)
         self.aux_map = dict()
         self.aux_subs = []
         for tname, ttype in ros_handle.get_topic_names_and_types():
@@ -221,6 +223,8 @@ class JointStateHandler:
             state = f'xbotcore/gripper/{gname}/state'
             cmd = f'xbotcore/gripper/{gname}/command'
             self.gripper_state_msg[gname] = None
+            if gname in self.gripper_state_sub:
+                ros_handle.destroy_subscription(self.gripper_state_sub[gname])
             self.gripper_state_sub[gname] = ros_handle.create_subscription(
                 StdJointState, state, functools.partial(self.on_gripper_state_recv, gname=gname), queue_size=1
             )

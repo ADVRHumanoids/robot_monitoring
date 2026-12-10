@@ -11,6 +11,9 @@ Item {
     property alias joyXEnabled: motionTab.joyXEnabled
     property alias joyYEnabled: motionTab.joyYEnabled
     property alias joyZEnabled: motionTab.joyZEnabled
+    property alias joyPitchEnabled: motionTab.joyPitchEnabled
+    property alias joyYawEnabled: motionTab.joyYawEnabled
+    property alias joyRollEnabled: motionTab.joyRollEnabled
     property bool motionMode: bar.currentIndex === 0
     property bool drillMode: bar.currentItem.text === 'Blob'
     property alias armEE: motionTab.armEE

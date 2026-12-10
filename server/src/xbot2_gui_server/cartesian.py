@@ -25,6 +25,9 @@ class CartesianHandler:
         # config
         self.rate = config.get('rate', 10.0)
 
+        # distal link of each task: the frame of its velocity commands
+        self.distal_links = {}
+
         # save server object, register our handlers
         self.srv = srv
         self.srv.register_ws_coroutine(self.handle_ws_msg)
@@ -184,8 +187,13 @@ class CartesianHandler:
         rosmsg = TopicType()
 
         if TopicType is TwistStamped:
+            # CartesIO reads frame_id as a link: the task name is not one in general
+            if task_name not in self.distal_links:
+                client = ros_handle.create_client(GetCartesianTaskInfo, f'cartesian/{task_name}/get_cartesian_task_properties')
+                res = await ros_handle.call(client, 1.0)
+                self.distal_links[task_name] = res.distal_link
             rosmsg.header.stamp = ros_handle.now().to_msg()
-            rosmsg.header.frame_id = task_name
+            rosmsg.header.frame_id = self.distal_links[task_name]
             twist = rosmsg.twist
         else:
             twist = rosmsg

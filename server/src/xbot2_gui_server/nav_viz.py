@@ -14,10 +14,11 @@ is subscribed to it. Each stream sends its latest data at most at its rate; a
 client still busy receiving the previous message skips the new one, so a slow
 client neither delays the others nor queues stale data.
 
-ROS runs on a node of its own, spun by a thread of its own, so the server's
-node (busy with ~1 kHz joint states) cannot starve these subscriptions. Frames come
-from a light TF cache (_LightTf): /tf_static, and only the /tf messages that mention
-one of tf_frames (default: map, odom and fixed_frame), filtered before deserializing.
+Subscriptions go through ros_handle, in the event loop: grid maps and plans are
+latest readers (only the message that is sent gets deserialized), /tf and odometry
+are taken serialized. Frames come from a light TF cache (_LightTf): /tf_static, and
+only the /tf messages that mention one of tf_frames (default: map, odom and
+fixed_frame), filtered before deserializing.
 The robot's own /tf (~1 kHz from xbot2) is never deserialized: a full Python TF
 listener costs a CPU core there. So the poses served are those of tf_frames'
 children (odom -> pelvis from the localization), and a plan's frame must connect to
@@ -234,42 +235,25 @@ def _encode_grid_map(pb, quality):
 class _LightTf:
     """Latest transforms of the TF edges that mention one of `frames`, composed on request.
 
-    /tf (~1 kHz from xbot2) is not handed to the executor, whose per-message callback
-    overhead alone costs a third of a core: its subscription lives on a node that is not
-    spun, and a 50 Hz timer drains its queue, serialized, deserializing only the
-    messages whose bytes contain one of the frame names. /tf_static is always
-    deserialized (latched, rare).
+    /tf (~1 kHz from xbot2) is taken serialized: only the messages whose bytes contain
+    one of the frame names are deserialized. /tf_static is always deserialized
+    (latched, rare).
     """
 
-    def __init__(self, node, frames):
-        import rclpy
-        from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
+    def __init__(self, frames):
         from tf2_msgs.msg import TFMessage
         self.keys = [f.encode() for f in frames if f]
         self.edges = dict()  # child -> (parent, R, t, stamp)
         self._TFMessage = TFMessage
-        # not spun: its queue holds 0.5 s of 1 kHz /tf between two drains
-        self.raw_node = rclpy.create_node('xbot2_gui_server_nav_viz_tf')
-        self.raw_sub = self.raw_node.create_subscription(TFMessage, '/tf', lambda _: None,
-                                                         QoSProfile(depth=500), raw=True)
         self.subs = [
-            node.create_subscription(TFMessage, '/tf_static', self._on_tf,
-                                     QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL,
-                                                reliability=ReliabilityPolicy.RELIABLE)),
+            ros_handle.create_subscription(TFMessage, '/tf', self._on_raw_tf, 100, raw=True),
+            ros_handle.create_subscription(TFMessage, '/tf_static', self._on_tf, 100, latch=True),
         ]
-        self.timer = node.create_timer(0.02, self._drain)
 
-    def _drain(self):
-        from rclpy.serialization import deserialize_message
-        sub = self.raw_sub
-        with sub.handle:
-            for _ in range(2000):
-                res = sub.handle.take_message(sub.msg_type, True)
-                if res is None:
-                    break
-                data = res[0]
-                if any(k in data for k in self.keys):
-                    self._on_tf(deserialize_message(data, self._TFMessage))
+    def _on_raw_tf(self, data):
+        if any(k in data for k in self.keys):
+            from rclpy.serialization import deserialize_message
+            self._on_tf(deserialize_message(data, self._TFMessage))
 
     def _on_tf(self, msg):
         for tf in msg.transforms:
@@ -303,12 +287,10 @@ class _LightTf:
                               f'{[k.decode() for k in self.keys]}')
         return Rt.T @ Rs, Rt.T @ (ts - tt), max(ss, st)
 
-    def destroy(self, node):
-        node.destroy_timer(self.timer)
+    def destroy(self):
         for sub in self.subs:
-            node.destroy_subscription(sub)
+            ros_handle.destroy_subscription(sub)
         self.subs = []
-        self.raw_node.destroy_node()
 
 
 class _Stream:
@@ -320,9 +302,10 @@ class _Stream:
         self.period = 1.0 / float(cfg.get('rate', 5.0))
         self.clients = {}       # websocket -> optional grid-map quality
         self.busy = set()        # websockets still sending this stream's previous msg
-        self.sub = None
-        self.latest = None       # latest ros msg, None once consumed
-        self.extra = dict()      # per-type state (velocity: raw odometry queue, filter)
+        self.subs = []           # ros subscriptions / latest readers, while running
+        self.reader = None       # latest reader (grid_map, path)
+        self.latest = None       # pose: stamp of the last pose sent
+        self.extra = dict()      # per-type state (velocity: odometry queue, filter)
         self.task: asyncio.Task = None
         self.errors = None       # utils.ThrottledLog, while running
 
@@ -343,10 +326,7 @@ class NavVizHandler:
         frames = list(self.cfg.get('tf_frames', [])) + [self.fixed_frame]
         self.tf_frames = list(dict.fromkeys(config.get('tf_frames', frames) + [self.fixed_frame]))
 
-        # ros node, its spinning thread and tf cache (created on demand)
-        self.node = None
-        self.executor = None
-        self.spin_thread = None
+        # tf cache (created on demand, while a stream runs)
         self.tf = None
 
         self.srv.register_ws_coroutine(self.handle_ws_msg)
@@ -426,100 +406,58 @@ class NavVizHandler:
 
     def _open(self, stream: _Stream):
 
-        self._node_acquire()
+        if self.tf is None:
+            self.tf = _LightTf(self.tf_frames)
+            print(f'nav_viz: tf started (tf frames {self.tf_frames})')
         stream.latest = None
-
-        def on_msg(msg):
-            # runs on the spinning thread: only store the latest msg
-            stream.latest = msg
 
         if stream.type == 'grid_map':
             from grid_map_msgs.msg import GridMap
-            stream.sub = self.node.create_subscription(GridMap, stream.cfg['topic'], on_msg, 1)
+            stream.reader = ros_handle.create_latest_reader(GridMap, stream.cfg['topic'])
+            stream.subs.append(stream.reader)
         elif stream.type == 'path':
             from nav_msgs.msg import Path
-            stream.sub = self.node.create_subscription(Path, stream.cfg['topic'], on_msg, 1)
+            stream.reader = ros_handle.create_latest_reader(Path, stream.cfg['topic'])
+            stream.subs.append(stream.reader)
         elif stream.type == 'velocity':
             self._open_velocity(stream)
 
     def _open_velocity(self, stream: _Stream):
         import time
-        import rclpy
-        from rclpy.qos import QoSProfile
+        from collections import deque
         from geometry_msgs.msg import Twist
         from nav_msgs.msg import Odometry
 
         x = stream.extra = {'cmd': None, 'cmd_time': None, 'meas': None, 'meas_stamp': 0.0,
                             'meas_time': None,
+                            'odom': deque(maxlen=5000),  # serialized, since the last build
                             'Odometry': Odometry, 'time': time.monotonic}
 
         def on_cmd(msg):
             x['cmd'] = (msg.linear.x, msg.linear.y, msg.angular.z)
             x['cmd_time'] = time.monotonic()
 
-        stream.sub = self.node.create_subscription(Twist, stream.cfg['cmd_topic'], on_cmd, 10)
-
-        # odometry can come at ~1 kHz (simulator): like /tf, keep it out of the executor;
-        # a node that is not spun queues it serialized, _build_velocity drains it
-        x['raw_node'] = rclpy.create_node(f'xbot2_gui_server_nav_viz_{stream.name}')
-        x['raw_sub'] = x['raw_node'].create_subscription(Odometry, stream.cfg['meas_topic'],
-                                                         lambda _: None, QoSProfile(depth=200),
-                                                         raw=True)
+        # odometry can come at ~1 kHz (simulator): queued serialized, _build_velocity
+        # decodes a few of them
+        stream.subs += [
+            ros_handle.create_subscription(Twist, stream.cfg['cmd_topic'], on_cmd, 10),
+            ros_handle.create_subscription(Odometry, stream.cfg['meas_topic'],
+                                           x['odom'].append, 50, raw=True),
+        ]
 
     def _close(self, stream: _Stream):
-        if stream.sub is not None:
-            self.node.destroy_subscription(stream.sub)
-            stream.sub = None
-        if 'raw_node' in stream.extra:
-            stream.extra['raw_node'].destroy_node()
+        for sub in stream.subs:
+            ros_handle.destroy_subscription(sub)
+        stream.subs = []
+        stream.reader = None
         stream.extra = dict()
         stream.latest = None
         stream.busy.clear()
         if not any(s.task is not None and not s.task.done() and s is not stream
-                   for s in self.streams.values()):
-            self._node_release()
-
-    # --- ros node
-
-    def _node_acquire(self):
-        if self.node is not None:
-            return
-        import threading
-        import rclpy
-        from rclpy.executors import SingleThreadedExecutor
-        self.node = rclpy.create_node('xbot2_gui_server_nav_viz')
-        self.tf = _LightTf(self.node, self.tf_frames)
-        self.executor = SingleThreadedExecutor()
-        self.executor.add_node(self.node)
-        self.spin_thread = threading.Thread(target=self._spin, args=(self.executor,), daemon=True)
-        self.spin_thread.start()
-        print(f'nav_viz: node started (tf frames {self.tf_frames})')
-
-    @staticmethod
-    def _spin(executor):
-        # an exception in a callback escapes spin(): log it and keep spinning, until
-        # the executor is shut down (by _node_release) or ros is
-        import rclpy
-        errors = utils.ThrottledErrors(logger, 'nav_viz: ros callback')
-        while True:
-            try:
-                executor.spin()
-                return
-            except Exception as e:
-                if getattr(executor, '_is_shutdown', False) or not rclpy.ok():
-                    logger.debug(f'nav_viz: spin thread exiting: {e}')
-                    return
-                errors.error(e)
-
-    def _node_release(self):
-        if self.node is None:
-            return
-        self.executor.shutdown(timeout_sec=1.0)
-        self.spin_thread.join(timeout=1.0)
-        self.tf.destroy(self.node)
-        self.node.destroy_node()
-        self.node = self.executor = self.spin_thread = self.tf = None
-        print('nav_viz: node stopped')
+                   for s in self.streams.values()) and self.tf is not None:
+            self.tf.destroy()
+            self.tf = None
+            print('nav_viz: tf stopped')
 
     def _lookup(self, source_frame):
         """latest transform fixed_frame <- source_frame as (R, t, stamp)"""
@@ -535,10 +473,9 @@ class NavVizHandler:
         if stream.type == 'velocity':
             return self._build_velocity(stream)
 
-        msg = stream.latest
+        msg = stream.reader.take()
         if msg is None:
             return None
-        stream.latest = None
 
         if stream.type == 'grid_map':
             center = None
@@ -603,15 +540,9 @@ class NavVizHandler:
         x = stream.extra
         now = x['time']()
 
-        # drain the odometry queue; decode a few evenly spaced messages and average them
-        raw = []
-        sub = x['raw_sub']
-        with sub.handle:
-            for _ in range(5000):
-                res = sub.handle.take_message(sub.msg_type, True)
-                if res is None:
-                    break
-                raw.append(res[0])
+        # odometry since the last build: decode a few evenly spaced messages, average them
+        raw = list(x['odom'])
+        x['odom'].clear()
 
         if raw:
             step = max(1, len(raw) // max_decode)

@@ -455,7 +455,9 @@ class Launcher:
             pos = {'first': None, 'sent': 0}  # first line of the log tailed, lines sent
 
             def on_history(name, count):
-                # called once connected, before tailing a log of count lines
+                # called once connected, before tailing a log of count lines; returns
+                # the absolute tail position, so that lines appended meanwhile
+                # cannot shift it
                 nonlocal failures
                 if isinstance(num_lines, str):
                     first = int(num_lines[1:])
@@ -469,6 +471,7 @@ class Launcher:
                     self.srv.schedule_task(self.srv.log(
                         f'process output watch for {process} resumed', sev=0))
                     failures = 0
+                return f'+{first}'
 
             async def print_line(line):
                 await printer(line)

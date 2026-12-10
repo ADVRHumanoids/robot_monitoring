@@ -8,6 +8,9 @@ from typing import List
 
 from concert_launcher import executor as exe
 from concert_launcher import remote
+from concert_launcher import Launcher as ConcertLauncher
+from concert_launcher.connections import default_connection_manager
+from concert_launcher.errors import RemoteConnectionError
 
 from .server import ServerBase
 from . import utils
@@ -59,8 +62,9 @@ class Launcher:
             if process not in self.cfg:
                 self.cfg[process] = data
 
-        # status broadcast rate (Hz)
+        # status broadcast rate (Hz), and the latest polled status (process -> status)
         self.rate = 3.333
+        self.status_cache = dict()
         
         # save server 
         self.srv = srv
@@ -102,6 +106,7 @@ class Launcher:
 
 
     def start_tasks(self):
+        self.status_cache = dict()  # processes may have changed
         self.watch_all_proc_task = self.srv.schedule_task(self.watch_all_processes())
         self.run_task = self.srv.schedule_task(self.run())
 
@@ -110,9 +115,8 @@ class Launcher:
     @utils.handle_exceptions
     async def process_get_list_handler(self, request):
         
-        # get process status
-        # dict session -> process -> (pid, dead, exitstatus)
-        status = await self.status()
+        # latest polled status (a dead host must not delay the answer)
+        status = await self.cached_status(self.get_process_names())
 
         # screen session data
         proc_data = list()
@@ -233,7 +237,7 @@ class Launcher:
             'type': 'proc',
             'content': 'status',
             'name': process,
-            'status': (await self.status())[process]
+            'status': (await self.cached_status([process]))[process]
         }
 
         msg = json.dumps(msg)
@@ -270,7 +274,7 @@ class Launcher:
         else:
             res['message'] = f'{cmd} command not supported'
         if not res['success']:
-            await self.srv.log(f'process_command_handler {cmd} failed ({self.name}): {res["message"]}', sev=2)
+            await self.srv.log(f'process_command_handler {cmd} failed ({process}): {res["message"]}', sev=2)
 
         return web.Response(text=json.dumps(res))
     
@@ -283,19 +287,19 @@ class Launcher:
         
         cmd = body['command']
         machine = body['machine']
-        if machine == 'local':
-            ssh = None
-        else:
-            ssh = exe.connection_map[machine]
         timeout = float(body['timeout'])
 
         res = dict()
         res['success'] = False
         res['message'] = 'unknown failure'
-        
+
+        async def run_cmd():
+            # the launcher's shared connection: reconnects if the cached one died
+            ssh = await default_connection_manager.get(machine)
+            return await remote.run_cmd(ssh, cmd, interactive=True, throw_on_failure=False)
+
         try:
-            fut = remote.run_cmd(ssh, cmd, interactive=True, throw_on_failure=False)
-            ret, stdout, stderr = await asyncio.wait_for(fut=fut, timeout=timeout)
+            ret, stdout, stderr = await asyncio.wait_for(run_cmd(), timeout=timeout)
             res['success'] = True 
             res['message'] = f'command "{cmd}" returned {ret}'
             res['retcode'] = ret
@@ -303,13 +307,34 @@ class Launcher:
             res['stderr'] = stderr
         except asyncio.exceptions.TimeoutError:
             res['message'] = f'timeout = {timeout} s expired'
+        except RemoteConnectionError as e:
+            await default_connection_manager.invalidate(e.machine)
+            res['message'] = str(e)
         
         return web.Response(text=json.dumps(res))
         
 
     async def run(self):
+        # one poll loop per machine: a host that does not answer (status waits for
+        # it up to its deadline) must not slow down the status of the others
+        groups = dict()
+        for p in self.get_process_names():
+            groups.setdefault(self.get_process_machine(p), []).append(p)
+        await asyncio.gather(*(self.poll_machine(m, names) for m, names in groups.items()))
 
-        errors = utils.ThrottledLog(logger, 'launcher status (ssh)')
+
+    def get_process_machine(self, process):
+        try:
+            machine = exe.ConfigParser(process=process, cfg=self.cfg, level=0).machine
+        except Exception:
+            machine = self.cfg[process].get('machine')
+        return machine or 'local'
+
+
+    async def poll_machine(self, machine, names):
+
+        errors = utils.ThrottledLog(logger, f'launcher status ({machine})')
+        slow = {'count': 0, 'last': 0.0}
 
         while True:
 
@@ -317,19 +342,29 @@ class Launcher:
 
             try:
                 t0 = time.monotonic()
-                status = await self.status()
+                status = await self.status(names)
                 elapsed = time.monotonic() - t0
                 if elapsed > 1.0:
-                    # a slow poll delays every process update (see client staleness timer)
-                    logger.warning('launcher status poll took %.2f s', elapsed)
+                    # a slow poll delays this machine's updates (see client staleness
+                    # timer); a host that is down is slow on every poll: throttled
+                    slow['count'] += 1
+                    if time.monotonic() - slow['last'] > 30.0:
+                        logger.warning('launcher status poll of %s took %.2f s (%d slow polls)',
+                                       machine, elapsed, slow['count'])
+                        slow['last'] = time.monotonic()
+                        slow['count'] = 0
                 errors.ok()
             except asyncio.CancelledError:
                 raise
             except Exception as e:
                 errors.error(e)
+                # not the last known status: the requests answer from the cache
+                self.status_cache.update({p: 'unknown' for p in names})
                 continue
 
-            for p in self.get_process_names():
+            self.status_cache.update(status)
+
+            for p in names:
 
                 msg = {
                     'type': 'proc_status',
@@ -401,35 +436,80 @@ class Launcher:
         return printer
 
 
-    async def watch_process_output(self, process):
-        num_lines = 100
-        curr_retry_delay = self.proc_stdout_watch_retry_delay
+    async def watch_process_output(self, process, history_lines=100):
+        """Stream the output of process to the clients, for ever: after a failure
+        (e.g. connection to its host lost) retry with backoff, resuming at the first
+        line not yet sent, so that the output written meanwhile is not lost."""
+
+        class LogTruncated(Exception):
+            pass
+
+        printer = self.create_proc_printer(process)
+        base_delay = self.proc_stdout_watch_retry_delay
+        delay = base_delay
+        num_lines = history_lines  # tail position: last N lines, or '+N' (from line N)
+        failures = 0               # consecutive
+
         while True:
+
+            pos = {'first': None, 'sent': 0}  # first line of the log tailed, lines sent
+
+            def on_history(name, count):
+                # called once connected, before tailing a log of count lines
+                nonlocal failures
+                if isinstance(num_lines, str):
+                    first = int(num_lines[1:])
+                    if count < first - 1:
+                        # shorter than when we left it: rewritten (process restarted)
+                        raise LogTruncated()
+                else:
+                    first = max(count - num_lines, 0) + 1
+                pos['first'] = first
+                if failures:
+                    self.srv.schedule_task(self.srv.log(
+                        f'process output watch for {process} resumed', sev=0))
+                    failures = 0
+
+            async def print_line(line):
+                await printer(line)
+                pos['sent'] += 1
+
+            t0 = time.monotonic()
+            error = None
             try:
-                await exe.watch(process=process,
-                                cfg=self.cfg,
-                                printer_coro_factory=self.create_proc_printer,
-                                num_lines=num_lines)
-                await self.srv.log(
-                    f'process output watch for {process} ended; restarting',
-                    sev=1)
+                await ConcertLauncher(self.cfg, connection_manager=default_connection_manager).watch(
+                    process,
+                    printer_coro_factory=lambda _: print_line,
+                    num_lines=num_lines,
+                    on_history=on_history)
             except asyncio.CancelledError:
                 raise
+            except LogTruncated:
+                num_lines = history_lines
+                continue
             except Exception as e:
-                message = (
-                    f'process output watch for {process} failed: '
-                    f'{e.__class__.__name__} {e}; restarting'
-                )
-                await self.srv.log(
-                    message, sev=2)
+                error = e
 
-            # After the initial history replay, retry from the live end of the
-            # output file to avoid flooding clients with duplicate old lines.
-            num_lines = 0
-            await asyncio.sleep(curr_retry_delay)
-            
-            # exponential backoff for retry delay, up to 30 seconds
-            curr_retry_delay = min(curr_retry_delay * 2, 30.0)
+            # resume after the last line sent
+            if pos['first'] is not None:
+                num_lines = f"+{pos['first'] + pos['sent']}"
+
+            # a watch that worked for a while restarts the backoff
+            if pos['sent'] > 0 or time.monotonic() - t0 > 10.0:
+                delay = base_delay
+
+            # tell the clients once per outage (a dead host fails every retry)
+            failures += 1
+            if failures == 1:
+                message = (f'process output watch for {process} ended; restarting' if error is None
+                           else f'process output watch for {process} failed: '
+                                f'{error.__class__.__name__} {error}; retrying')
+                await self.srv.log(message, sev=1 if error is None else 2)
+            else:
+                logger.debug(f'process output watch for {process} failed again ({failures}): {error}')
+
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30.0)
 
 
     async def watch_all_processes(self):
@@ -444,9 +524,21 @@ class Launcher:
             await asyncio.gather(*tasks, return_exceptions=True)
 
 
-    async def status(self):
+    async def cached_status(self, names):
+        """Latest polled status of names (polled now if not polled yet)"""
+        missing = [p for p in names if p not in self.status_cache]
+        if missing:
+            self.status_cache.update(await self.status(missing))
+        return {p: self.status_cache[p] for p in names}
 
-        status = await exe.status(process=None, cfg=self.cfg, print_to_stdout=False)
+
+    async def status(self, names=None):
+        """process -> status of names (default: all), polled now"""
+
+        if names is None:
+            names = self.get_process_names()
+
+        status = await exe.status(process=list(names), cfg=self.cfg, print_to_stdout=False)
 
         # translate to proc -> detailed concert_launcher status
         proc_status = {}
@@ -456,7 +548,7 @@ class Launcher:
         ret = {}
 
         # translate to readable names
-        for p in self.get_process_names():
+        for p in names:
             ret[p] = self.status_from_concert_entry(proc_status.get(p))
 
         return ret

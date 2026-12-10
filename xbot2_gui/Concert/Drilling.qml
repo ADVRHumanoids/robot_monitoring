@@ -156,8 +156,8 @@ Item {
 
         leftPad.horizontalOnly: !configPane.joyXEnabled && !configPane.joyZEnabled
         leftPad.verticalOnly: !configPane.joyYEnabled
-        rightPad.horizontalOnly: configPane.motionTarget === 'Base'
-        rightPad.verticalOnly: configPane.motionTarget === 'Arm'
+        rightPad.horizontalOnly: configPane.motionTarget === 'Base' || !configPane.joyPitchEnabled
+        rightPad.verticalOnly: configPane.motionTarget === 'Arm' && !configPane.joyYawEnabled && !configPane.joyRollEnabled
 
 
         onLeftPadMoved: function(x, y ){
@@ -186,7 +186,10 @@ Item {
             }
 
             if(configPane.motionTarget === 'Arm') {
-                vref[4] = -y*configPane.maxSpeed
+                // in the ee frame, z along the tool: pitch about y, yaw about x, roll about z
+                vref[4] = configPane.joyPitchEnabled ? -y*configPane.maxSpeed : 0
+                vref[3] = configPane.joyYawEnabled ? -x*configPane.maxSpeed : 0
+                vref[5] = configPane.joyRollEnabled ? -x*configPane.maxSpeed : 0
                 Joy.sendVref(armTaskName, vref)
             }
 

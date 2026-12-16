@@ -244,6 +244,11 @@ Item {
 
                     clip: true
 
+                    // hidden, not only clipped, while collapsed: clipping alone
+                    // let a collapsed plugin card's buttons and CPU bar draw
+                    // below the card until something redrew it
+                    visible: !root.collapsed
+
                     Item {
                         id: frontContentWrapper
                         anchors.fill: parent

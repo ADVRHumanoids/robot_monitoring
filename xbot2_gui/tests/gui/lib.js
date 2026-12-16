@@ -58,3 +58,14 @@ function shot(t, name, outDir) {
     t.wait(300)  // let open/close animations finish
     t.grab(`${outDir}/${name}`)
 }
+
+// first visible descendant of item for which pred(child) is true
+function findWithin(item, pred) {
+    for(const child of item.children) {
+        if(!child.visible) continue
+        if(pred(child)) return child
+        const found = findWithin(child, pred)
+        if(found) return found
+    }
+    return null
+}

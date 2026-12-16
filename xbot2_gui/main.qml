@@ -297,6 +297,34 @@ ApplicationWindow {
         railWidth: layout.expanded ? nav.x + nav.width : 0
     }
 
+    // badge of the page at index i of pagesModel, in the rail and the bottom bar
+    // (their buttons skip hidden pages, so the button index can differ)
+    function setBadge(i, num) {
+        const pages = pagesModel.children
+        let button = 0
+        for(let k = 0; k < i && k < pages.length; k++) {
+            if(pages[k] instanceof Repeater || !pages[k].show) continue
+            button++
+        }
+        if(i < pages.length && pages[i].show) {
+            nav.setBadgeNumber(button, num)
+            navBar.setBadgeNumber(button, num)
+        }
+    }
+
+    // the Process tab shows how many things are wrong right now
+    function updateProcessBadge() {
+        const pages = pagesModel.children
+        for(let i = 0; i < pages.length; i++) {
+            if(pages[i].name === 'Process') setBadge(i, client.system.problemCount)
+        }
+    }
+
+    Connections {
+        target: client.system
+        function onProblemCountChanged() { mainWindow.updateProcessBadge() }
+    }
+
     // open a page by name, and an item in it when the page can reveal one
     function navigate(pageName, target) {
         const pages = pagesModel.children
@@ -405,7 +433,8 @@ ApplicationWindow {
                 itemAt(currentIndex).item.isCurrentPage = true
             }catch(err){}
 
-            nav.setBadgeNumber(currentIndex, 0)
+            mainWindow.setBadge(currentIndex, 0)
+            mainWindow.updateProcessBadge()
         }
 
         // load all pages in the model
@@ -496,8 +525,12 @@ ApplicationWindow {
                     }
 
                     function onNumErrorsChanged() {
+                        // the Process badge counts current problems instead
+                        if(modelData.name === 'Process') {
+                            return
+                        }
                         if(index !== pagesStack.currentIndex) {
-                            nav.setBadgeNumber(index, stackPageLoader.item.numErrors)
+                            mainWindow.setBadge(index, stackPageLoader.item.numErrors)
                         }
                         else {
                             item.numErrors = 0
@@ -600,6 +633,7 @@ ApplicationWindow {
         onConnected: {
             nav.construct()
             navBar.construct()
+            Qt.callLater(mainWindow.updateProcessBadge)
         }
     }
 

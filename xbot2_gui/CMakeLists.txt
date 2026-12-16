@@ -72,6 +72,7 @@ qt_add_qml_module(xbot2_gui
     DeserializationWorker.qml
     AppLauncher.qml
     GuiPage.qml
+    SystemState.qml
 )
 
 target_compile_definitions(xbot2_gui

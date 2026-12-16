@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 import Common
+import Font
 import Main
 
 // Left pane of the connected Home: what matters now.
@@ -13,6 +14,10 @@ ColumnLayout {
     property bool compact: false
 
     signal changeServerRequested()
+
+    MaterialSymbols {
+        id: syms
+    }
 
     //
     id: root
@@ -119,14 +124,112 @@ ColumnLayout {
                     }
 
                     Label {
+                        readonly property var system: client.system
                         text: client.robotConnected
-                              ? (stats.sampled ? `Joint states at ${stats.telemetryHz.toFixed(0)} Hz` : 'Joint states arriving')
+                              ? [stats.sampled ? `Joint states at ${stats.telemetryHz.toFixed(0)} Hz` : 'Joint states arriving',
+                                 system.pluginCount > 0 ? `${system.pluginCount} plugins, ${system.runningPlugins} running` : '']
+                                .filter(s => s !== '').join(' · ')
                               : 'The server is up but no joint states are arriving. Is xbot2 running?'
                         font.pixelSize: 12
                         color: CommonProperties.colors.secondaryText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
+                }
+            }
+        }
+    }
+
+    // what is wrong now (not what happened: that is in the notifications);
+    // each row opens the Process tab
+    HomeSection {
+
+        id: problems
+        readonly property var system: client.system
+        readonly property var rows: {
+            let rows = []
+            for(const name of system.failedProcesses) {
+                rows.push({kind: 'err', title: `${name} failed`, sub: 'Process · stopped with an error', target: name})
+            }
+            for(const m of system.unreachableMachines) {
+                rows.push({kind: 'off', title: `${m.machine} not answering`,
+                           sub: `Machine · ${m.names.join(', ')} unreachable`, target: ''})
+            }
+            const plugins = system.failedPlugins
+            if(plugins.length === 1) {
+                rows.push({kind: 'err', title: `plugin ${plugins[0].name} ${plugins[0].state === 'Aborted' ? 'aborted' : 'failed to initialize'}`,
+                           sub: 'Plugin', target: plugins[0].name})
+            }
+            else if(plugins.length > 1) {
+                rows.push({kind: 'err', title: `${plugins.length} plugins failed`,
+                           sub: 'Plugins · ' + plugins.map(p => p.name).join(', '), target: ''})
+            }
+            return rows
+        }
+
+        visible: rows.length > 0
+        title: 'Problems'
+        titleColor: CommonProperties.colors.statusErr
+        Layout.fillWidth: true
+
+        Repeater {
+
+            model: problems.rows
+
+            OutlinedCard {
+
+                required property var modelData
+
+                Layout.fillWidth: true
+                status: modelData.kind
+                padding: 8
+                leftPadding: 14
+                rightPadding: 8
+                hoverEnabled: true
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.title
+
+                contentItem: RowLayout {
+                    spacing: 10
+
+                    StatusDot {
+                        kind: modelData.kind
+                    }
+
+                    ColumnLayout {
+                        spacing: 0
+                        Layout.fillWidth: true
+
+                        Label {
+                            text: modelData.title
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                        }
+
+                        Label {
+                            text: modelData.sub
+                            font.pixelSize: 12
+                            color: CommonProperties.colors.secondaryText
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                        }
+                    }
+
+                    Label {
+                        text: MaterialSymbolNames.chevronRight
+                        font.family: syms.font.family
+                        font.pixelSize: 20
+                        color: CommonProperties.colors.secondaryText
+                    }
+                }
+
+                TapHandler {
+                    onTapped: CommonProperties.notifications.actionRequested('Process', modelData.target)
+                }
+
+                HoverHandler {
+                    cursorShape: Qt.PointingHandCursor
                 }
             }
         }

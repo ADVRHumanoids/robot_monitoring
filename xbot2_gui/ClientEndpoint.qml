@@ -88,6 +88,11 @@ Item
     readonly property bool retrying: retryConnect.running
     // set by stopRetrying(), cleared by connectTo() and resumeRetrying()
     property bool retryPaused: false
+    // processes, plugins and what is wrong with them, for every page
+    property SystemState system: SystemState {
+        client: root
+    }
+
     // from GET /version once connected ('' when unknown or with older servers)
     property string serverVersion: ''
     property string serverHostname: ''

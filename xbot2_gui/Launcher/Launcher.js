@@ -51,12 +51,14 @@ function customCommand(machine, command, timeout) {
     .catch((err) => {})
 }
 
-function processCmd(name, cmd, opt) {
+// force: start although a process holds a resource it needs
+function processCmd(name, cmd, opt, force) {
 
     let body = {
         name: name,
         cmd: cmd,
-        options: opt
+        options: opt,
+        force: !!force
     }
 
     client.doRequest('PUT',

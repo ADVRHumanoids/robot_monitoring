@@ -28,7 +28,8 @@ Item {
     property bool showHidden: false
     property alias currentTab: tabs.currentIndex
 
-    signal processCommand(string name, string command, var options)
+    // force: start although a process holds a resource it needs
+    signal processCommand(string name, string command, var options, bool force)
     signal pluginCommand(string name, string command)
     signal processSelected(string name)
     signal showInConsole(string name)
@@ -73,12 +74,22 @@ Item {
         return t === '' || item.name.toLowerCase().includes(t)
                 || (item.machine ?? '').toLowerCase().includes(t)
                 || (item.category ?? '').toLowerCase().includes(t)
+                || (item.resources ?? []).some(r => r.name.toLowerCase().includes(t))
     }
 
+    // the other processes running with resource (they hold it)
+    function _holdersOf(resource, except) {
+        return _processList.filter(p => p.name !== except && S.processActive(p.status)
+                                        && (p.resources ?? []).some(r => r.name === resource))
+                           .map(p => p.name)
+    }
+
+    // in config order; processes that cannot start now come last
     function _processRows(statuses) {
-        return _processList.filter(p => statuses.includes(p.status)
-                                   && (showHidden || p.visible)
-                                   && _matches(p, processFilter.text))
+        const rows = _processList.filter(p => statuses.includes(p.status)
+                                         && (showHidden || p.visible)
+                                         && _matches(p, processFilter.text))
+        return rows.filter(p => !S.processBlocked(p)).concat(rows.filter(p => S.processBlocked(p)))
     }
 
     function _pluginRows(states) {
@@ -165,9 +176,16 @@ Item {
             showConsoleButton: root.showConsoleButton
             optionValues: root._optionValues[modelData] ?? {}
             statusOf: name => root.system.statusOf(name)
+            holdersOf: resource => root._holdersOf(resource, modelData)
             onToggleRequested: root._toggleProcess(modelData)
-            onStartRequested: root.processCommand(modelData, 'start', root._optionValues[modelData] ?? {})
-            onStopRequested: root.processCommand(modelData, 'stop', {})
+            onStartRequested: root.processCommand(modelData, 'start', root._optionValues[modelData] ?? {}, false)
+            onStopRequested: root.processCommand(modelData, 'stop', {}, false)
+            onStopHolderRequested: holder => root.processCommand(holder, 'stop', {}, false)
+            onForceStartRequested: {
+                forceDialog.target = modelData
+                forceDialog.reasons = S.blockedLines(proc)
+                forceDialog.open()
+            }
             onKillRequested: {
                 killDialog.target = modelData
                 killDialog.open()
@@ -230,7 +248,45 @@ Item {
             }
         }
 
-        onAccepted: root.processCommand(target, 'kill', {})
+        onAccepted: root.processCommand(target, 'kill', {}, false)
+    }
+
+    // force start asks first: two processes will use one resource
+    Dialog {
+        id: forceDialog
+        objectName: 'forceStartDialog'
+        property string target
+        property var reasons: []
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: `Start ${target} anyway?`
+        readonly property int _width: Math.min(420, (parent?.width ?? 420) - 32)
+        width: _width
+
+        Label {
+            width: forceDialog._width - forceDialog.leftPadding - forceDialog.rightPadding
+            wrapMode: Text.Wrap
+            // resource names stay as written in the config: no capitals
+            text: forceDialog.reasons.join('\n') + '\n\n'
+                  + 'Nothing is stopped: both will run and use it at the same time.'
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                text: 'Cancel'
+                flat: true
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            Button {
+                text: 'Start anyway'
+                flat: true
+                Material.foreground: CommonProperties.colors.statusWarn
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+
+        onAccepted: root.processCommand(target, 'start', root._optionValues[target] ?? {}, true)
     }
 
     // a tab with a count of failures

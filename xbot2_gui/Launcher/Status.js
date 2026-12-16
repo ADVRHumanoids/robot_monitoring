@@ -117,3 +117,33 @@ function sinceText(p) {
     default: return ''
     }
 }
+
+// --- exclusive resources --------------------------------------------------
+
+// true when p cannot start now: a process holds a resource it, or a
+// dependency its start would launch, needs (the server's blocked_by)
+function processBlocked(p) {
+    return !processActive(p.status) && (p.blockedBy ?? []).length > 0
+}
+
+// the processes holding what p needs, once each
+function blockingHolders(p) {
+    return [...new Set((p.blockedBy ?? []).map(b => b.holder))]
+}
+
+// "blocked by teleop" for the row's subtitle
+function blockedSubtitle(p) {
+    return 'blocked by ' + blockingHolders(p).join(', ')
+}
+
+// one line per reason: "arm_control is held by teleop", "controller needs
+// arm_control, held by teleop (unreachable)"; viaOnly: only the reasons that
+// come through a dependency (the process's own show with its resources)
+function blockedLines(p, viaOnly) {
+    return (p.blockedBy ?? []).filter(b => !viaOnly || b.via).map(b => {
+        const holder = b.holder + (b.holder_status && b.holder_status !== 'Running'
+                                   ? ` (${processStateText(b.holder_status)})` : '')
+        return b.via ? `${b.via} needs ${b.resource}, held by ${holder}`
+                     : `${b.resource} is held by ${holder}`
+    })
+}

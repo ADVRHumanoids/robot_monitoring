@@ -21,6 +21,8 @@ OutlinedCard {
     property var optionValues: ({})
     // name -> launcher status, for the dependencies
     property var statusOf: function(name) { return '' }
+    // resource -> names of the other processes running with it
+    property var holdersOf: function(resource) { return [] }
 
     signal toggleRequested()
     signal startRequested()
@@ -31,10 +33,16 @@ OutlinedCard {
     signal editRequested()
     signal deleteRequested()
     signal optionsEdited(var values)
+    // start although a process holds a resource it needs (asks first)
+    signal forceStartRequested()
+    // stop the process holding a resource this one needs
+    signal stopHolderRequested(string holder)
 
     readonly property bool active: S.processActive(proc.status)
     readonly property bool reachable: proc.status !== 'unknown' && proc.status !== ''
     readonly property bool hasOptions: Object.keys(proc.options ?? {}).length > 0
+    // a process holds a resource it needs: grayed out, started only by force
+    readonly property bool blocked: reachable && S.processBlocked(proc)
 
     //
     id: root
@@ -44,6 +52,19 @@ OutlinedCard {
     padding: 0
     topPadding: 0
     bottomPadding: 0
+
+    // "arm_control" with who else holds it, or "free"
+    function resourceText(r) {
+        const others = root.holdersOf(r.name)
+        const warn = CommonProperties.colors.statusWarn
+        let state = ''
+        if(root.active && others.length > 0)
+            state = ` <font color="${warn}">also held by ${others.join(', ')}</font>`
+        else if(!root.active)
+            state = others.length > 0 ? ` <font color="${warn}">held by ${others.join(', ')}</font>`
+                                      : ' free'
+        return r.name + state
+    }
 
     function needsText() {
         return (proc.depends ?? []).map(d => {
@@ -89,6 +110,8 @@ OutlinedCard {
                 ColumnLayout {
                     spacing: 0
                     Layout.fillWidth: true
+                    // blocked: grayed out
+                    opacity: root.blocked ? 0.5 : 1
 
                     Label {
                         text: root.proc.name
@@ -99,7 +122,7 @@ OutlinedCard {
                     }
 
                     Label {
-                        text: S.processSubtitle(root.proc)
+                        text: root.blocked ? S.blockedSubtitle(root.proc) : S.processSubtitle(root.proc)
                         font.pixelSize: 12
                         color: root.proc.status === 'Killed' ? CommonProperties.colors.statusErr
                                                              : CommonProperties.colors.secondaryText
@@ -126,10 +149,21 @@ OutlinedCard {
                     glyphFilled: true
                     glyphSize: 30
                     glyphColor: root.active ? CommonProperties.colors.statusErr
-                                            : CommonProperties.colors.statusOk
-                    tip: (root.active ? 'Stop ' : 'Start ') + root.proc.name
+                                : root.blocked ? CommonProperties.colors.secondaryText
+                                : CommonProperties.colors.statusOk
+                    opacity: root.blocked ? 0.5 : 1
+                    // blocked: enabled, so it can say why; opens the details
+                    // (stop the holder, force start)
+                    tip: root.blocked ? `${root.proc.name} cannot start: ${S.blockedLines(root.proc).join('; ')}`
+                                      : (root.active ? 'Stop ' : 'Start ') + root.proc.name
                     enabled: root.reachable && root.proc.status !== 'Killing'
-                    onClicked: root.active ? root.stopRequested() : root.startRequested()
+                    onClicked: {
+                        if(root.blocked) {
+                            if(!root.expanded) root.toggleRequested()
+                        }
+                        else if(root.active) root.stopRequested()
+                        else root.startRequested()
+                    }
                 }
 
                 SmallToolButton {
@@ -188,6 +222,49 @@ OutlinedCard {
                     Layout.fillWidth: true
                 }
 
+                // reasons through a dependency; the process's own are on
+                // its Resources line
+                Label {
+                    visible: root.blocked && S.blockedLines(root.proc, true).length > 0
+                    text: 'Blocked'
+                    font.pixelSize: 12
+                    Layout.alignment: Qt.AlignTop
+                }
+                Label {
+                    visible: root.blocked && S.blockedLines(root.proc, true).length > 0
+                    text: S.blockedLines(root.proc, true).join('\n')
+                    font.pixelSize: 12
+                    color: CommonProperties.colors.statusWarn
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+
+                Label {
+                    visible: (root.proc.resources ?? []).length > 0
+                    text: 'Resources'
+                    font.pixelSize: 12
+                    Layout.alignment: Qt.AlignTop
+                }
+                Column {
+                    visible: (root.proc.resources ?? []).length > 0
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: root.proc.resources ?? []
+                        Label {
+                            required property var modelData
+                            width: parent.width
+                            text: root.resourceText(modelData)
+                            textFormat: Text.StyledText
+                            font.pixelSize: 12
+                            color: CommonProperties.colors.secondaryText
+                            wrapMode: Text.Wrap
+                            ToolTip.visible: modelData.description !== '' && resourceHover.hovered
+                            ToolTip.text: modelData.description
+                            HoverHandler { id: resourceHover }
+                        }
+                    }
+                }
+
                 Label {
                     visible: (root.proc.depends ?? []).length > 0
                     text: 'Needs'
@@ -228,10 +305,31 @@ OutlinedCard {
                 Layout.fillWidth: true
 
                 Button {
+                    visible: !root.blocked
                     text: root.active ? 'Stop' : 'Start'
                     highlighted: !root.active
                     enabled: root.reachable && root.proc.status !== 'Killing'
                     onClicked: root.active ? root.stopRequested() : root.startRequested()
+                }
+
+                // blocked: free the resource, or start anyway
+                Repeater {
+                    model: root.blocked ? S.blockingHolders(root.proc) : []
+                    Button {
+                        required property string modelData
+                        text: 'Stop ' + modelData
+                        highlighted: true
+                        enabled: root.statusOf(modelData) !== 'unknown'
+                        onClicked: root.stopHolderRequested(modelData)
+                    }
+                }
+
+                Button {
+                    visible: root.blocked
+                    text: 'Force start…'
+                    flat: true
+                    Material.foreground: CommonProperties.colors.statusWarn
+                    onClicked: root.forceStartRequested()
                 }
 
                 Button {

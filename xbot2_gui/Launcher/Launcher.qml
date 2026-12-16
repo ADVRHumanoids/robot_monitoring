@@ -85,7 +85,7 @@ MultiPaneResponsiveLayout {
             }
         }
 
-        onProcessCommand: (name, command, options) => Logic.processCmd(name, command, options)
+        onProcessCommand: (name, command, options, force) => Logic.processCmd(name, command, options, force)
         onPluginCommand: (name, command) => Logic.pluginCmd(name, command)
         onMuteToggled: name => {
             let next = Object.assign({}, root.processMutedState)

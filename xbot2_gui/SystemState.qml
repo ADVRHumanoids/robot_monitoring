@@ -9,9 +9,14 @@ QtObject {
     property ClientEndpoint client
 
     // name -> {name, status, machine, visible, category, cmd, docker,
-    //          is_custom, options, depends, exitCode, since}
+    //          is_custom, options, depends, exitCode, since, resources,
+    //          blockedBy}
     // options: the start options description (the server's 'cmdline');
-    // exitCode and since (seconds, epoch) only when the server sends them
+    // exitCode and since (seconds, epoch) only when the server sends them;
+    // resources: [{name, description}] it uses while it runs, a resource
+    // being held by one running process at a time; blockedBy: why it cannot
+    // start now, [{resource, holder, holder_status, via}] (via: the
+    // dependency needing it), empty when it can
     property var processes: ({})
 
     // name -> {name, state, cpu, period}; state '' until the first stats
@@ -119,7 +124,9 @@ QtObject {
             options: p.cmdline || {},
             depends: p.depends || [],
             exitCode: p.exit_code ?? previous?.exitCode ?? null,
-            since: p.since ?? (previous?.status === status ? previous?.since : null) ?? null
+            since: p.since ?? (previous?.status === status ? previous?.since : null) ?? null,
+            resources: p.resources || [],
+            blockedBy: p.blocked_by ?? previous?.blockedBy ?? []
         }
     }
 
@@ -134,9 +141,12 @@ QtObject {
         _seen[name] = Date.now()
         const exitCode = msg.exit_code ?? p.exitCode
         const since = msg.since ?? (p.status === msg.status ? p.since : null)
-        if(p.status === msg.status && p.exitCode === exitCode && p.since === since) return
+        const blockedBy = msg.blocked_by ?? p.blockedBy
+        if(p.status === msg.status && p.exitCode === exitCode && p.since === since
+                && JSON.stringify(p.blockedBy) === JSON.stringify(blockedBy)) return
         let next = Object.assign({}, processes)
-        next[name] = Object.assign({}, p, {status: msg.status, exitCode: exitCode, since: since})
+        next[name] = Object.assign({}, p, {status: msg.status, exitCode: exitCode, since: since,
+                                           blockedBy: blockedBy})
         processes = next
         changed()
     }

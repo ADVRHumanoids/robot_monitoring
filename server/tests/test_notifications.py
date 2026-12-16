@@ -141,3 +141,52 @@ def test_plugin_handler_reports_aborts():
         'plugin homing failed to initialize',
     ]
     assert all(m['sev'] == 2 and m['source'] == 'plugins' for m in srv.logged)
+
+
+def test_launcher_tracks_when_status_changed():
+    from xbot2_gui_server.launcher import Launcher
+
+    launcher = SimpleNamespace(known_status={}, status_since={}, unseen=set())
+    track = lambda status, now: Launcher.track_status_since(launcher, status, now)
+
+    # the first status seen is not a change: no time
+    track({'planner': 'Running', 'logger': 'Running'}, 100)
+    assert launcher.status_since == {}
+
+    # a change seen here gets its time; an unchanged status keeps it
+    track({'planner': 'Killed', 'logger': 'Running'}, 110)
+    track({'planner': 'Killed', 'logger': 'Running'}, 120)
+    assert launcher.status_since == {'planner': 110}
+
+    # unknown (machine not answering) is not a status; back unchanged, the time stays
+    track({'planner': 'unknown'}, 130)
+    track({'planner': 'Killed'}, 140)
+    assert launcher.status_since['planner'] == 110
+
+    # changed during an outage: when is not known
+    track({'logger': 'unknown'}, 150)
+    track({'logger': 'Stopped'}, 160)
+    assert 'logger' not in launcher.status_since
+
+    # and the next change seen is timed again
+    track({'logger': 'Running'}, 170)
+    assert launcher.status_since['logger'] == 170
+
+
+def test_launcher_exit_code_only_for_ended_processes():
+    from xbot2_gui_server.launcher import Launcher
+
+    launcher = SimpleNamespace(status_entries={
+        'planner': {'exitstatus': '3'},
+        'logger': {'exitstatus': None},
+        'robot': {'exitstatus': 0},
+        'sensors': {'exitstatus': '-'},
+    })
+    code = lambda p, status: Launcher.exit_code(launcher, p, status)
+
+    assert code('planner', 'Killed') == 3
+    assert code('planner', 'Running') is None
+    assert code('robot', 'Stopped') == 0
+    assert code('logger', 'Killed') is None
+    assert code('sensors', 'Killed') is None
+    assert code('missing', 'Killed') is None

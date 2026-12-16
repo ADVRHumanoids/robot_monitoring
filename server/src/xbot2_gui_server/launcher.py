@@ -71,6 +71,12 @@ class Launcher:
         self.status_entries = dict()
         self.reported_status = dict()
         self.machines_down = set()
+
+        # when each process changed to its status (epoch seconds), only for
+        # changes seen here; see track_status_since
+        self.known_status = dict()
+        self.status_since = dict()
+        self.unseen = set()
         
         # save server 
         self.srv = srv
@@ -115,6 +121,9 @@ class Launcher:
         self.status_cache = dict()  # processes may have changed
         self.reported_status = dict()
         self.machines_down = set()
+        self.known_status = dict()
+        self.status_since = dict()
+        self.unseen = set()
         self.watch_all_proc_task = self.srv.schedule_task(self.watch_all_processes())
         self.run_task = self.srv.schedule_task(self.run())
 
@@ -147,6 +156,9 @@ class Launcher:
                 'visible': self.cfg[p].get('show_ui', True),
                 'category': self.cfg[p].get('category', 'default'),
                 'is_custom': self.cfg[p].get('_is_custom', False),
+                'depends': list(self.cfg[p].get('depends', [])),
+                'exit_code': self.exit_code(p, status[p]),
+                'since': self.status_since.get(p),
             })
 
 
@@ -369,10 +381,12 @@ class Launcher:
                 errors.error(e)
                 # not the last known status: the requests answer from the cache
                 self.status_cache.update({p: 'unknown' for p in names})
+                self.track_status_since({p: 'unknown' for p in names})
                 await self.report_machine(machine, names, answering=False)
                 continue
 
             self.status_cache.update(status)
+            self.track_status_since(status)
             await self.report_machine(machine, names, answering=True)
             await self.report_status_changes(status)
 
@@ -381,7 +395,9 @@ class Launcher:
                 msg = {
                     'type': 'proc_status',
                     'name': p,
-                    'status': status[p]
+                    'status': status[p],
+                    'exit_code': self.exit_code(p, status[p]),
+                    'since': self.status_since.get(p),
                 }
 
                 msg_str = json.dumps(msg)
@@ -571,6 +587,46 @@ class Launcher:
             ret[p] = self.status_from_concert_entry(proc_status.get(p))
 
         return ret
+
+
+    def track_status_since(self, status, now=None):
+        """Record when each process changed status, for 'exited at' and
+        'running since'. Only changes seen here count: the first status after
+        start is not one, and a change across an outage (the machine not
+        answering) has no known time."""
+
+        now = time.time() if now is None else now
+
+        for p, new in status.items():
+
+            if new == 'unknown':
+                self.unseen.add(p)
+                continue
+
+            across_outage = p in self.unseen
+            self.unseen.discard(p)
+            old = self.known_status.get(p)
+            self.known_status[p] = new
+
+            if old is None or old == new:
+                continue
+
+            if across_outage:
+                self.status_since.pop(p, None)
+            else:
+                self.status_since[p] = now
+
+
+    def exit_code(self, process, status):
+        """Exit code of a process that ended, None otherwise or if unknown"""
+
+        if status not in ('Killed', 'Stopped'):
+            return None
+        code = (self.status_entries.get(process) or {}).get('exitstatus')
+        try:
+            return int(code)
+        except (TypeError, ValueError):
+            return None
 
 
     async def report_status_changes(self, status):

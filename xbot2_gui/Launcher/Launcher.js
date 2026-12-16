@@ -66,23 +66,6 @@ function processCmd(name, cmd, opt) {
 }
 
 
-function onProcessOutputReceived(consoleItem, msg) {
-
-    let muted = root.processMutedState[msg.name]
-
-    // handle output
-    let prefix = '[' + msg.name + '] '
-
-    if(msg.out.length > 0) {
-        consoleItem.appendText(msg.name, msg.out, muted)
-    }
-
-    if(msg.err.length > 0) {
-        consoleItem.appendText(msg.name, '<font color="red">' + prefix + msg.err + '</>', muted)
-    }
-
-}
-
 function pluginCmd(name, cmd) {
 
     client.doRequest('PUT',

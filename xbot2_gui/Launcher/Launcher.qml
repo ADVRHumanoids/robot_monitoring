@@ -17,6 +17,9 @@ MultiPaneResponsiveLayout {
     // process name -> true when its output is muted
     property var processMutedState: ({})
 
+    // processes the console shows; empty = all
+    property var consoleSelection: []
+
     // open a process or plugin (from Home's Problems or a notification)
     function reveal(name) {
         panel.reveal(name)
@@ -98,24 +101,30 @@ MultiPaneResponsiveLayout {
             customProcPopup.open()
         }
         onDeleteProcessRequested: name => Logic.deleteCustomProcess(name)
-        onShowInConsole: name => root.showPane(1)
+        // opening a process focuses the console on it
+        onProcessSelected: name => root.consoleSelection = [name]
+        onShowInConsole: name => {
+            root.consoleSelection = [name]
+            root.showPane(1)
+        }
     }
 
-    LauncherConsoleItem {
-
-        id: consoleItem
+    ConsolePane {
 
         property string iconText: 'Console'
         property string iconChar: MaterialSymbolNames.log
 
-        objectName: 'Console'
+        id: consolePane
+        objectName: 'consolePane'
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
         Layout.preferredHeight: 1
 
-        processNames: root.client.system.processNames()
-        hiddenProcessNames: Object.values(root.client.system.processes).filter(p => !p.visible).map(p => p.name)
+        system: root.client.system
+        mutedProcesses: root.processMutedState
+        selected: root.consoleSelection
+        onSelectionRequested: names => root.consoleSelection = names
     }
 
     // client.system loads the process and plugin lists on connection
@@ -128,7 +137,8 @@ MultiPaneResponsiveLayout {
         target: root.client
 
         function onProcessOutputReceived(msg) {
-            Logic.onProcessOutputReceived(consoleItem, msg)
+            if(msg.out.length > 0) consolePane.append(msg.name, msg.out, false)
+            if(msg.err.length > 0) consolePane.append(msg.name, msg.err, true)
         }
     }
 }

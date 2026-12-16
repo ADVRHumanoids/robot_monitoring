@@ -4,12 +4,8 @@ qt_add_qml_module(xbot2_gui_launcher
     URI Launcher
     VERSION 1.0
     QML_FILES
-    Console.qml
-    ConsoleCard.js
-    ConsoleCard.qml
     Launcher.js
     Launcher.qml
-    LauncherConsoleItem.qml
     CustoCommand.qml
     Dashboard.qml
     Dashboard.js
@@ -20,6 +16,7 @@ qt_add_qml_module(xbot2_gui_launcher
     QML_FILES PluginRow.qml
     QML_FILES ProcessPanel.qml
     QML_FILES StartOptions.qml
+    QML_FILES ConsolePane.qml
 )
 
 target_link_libraries(xbot2_gui PRIVATE xbot2_gui_launcherplugin)

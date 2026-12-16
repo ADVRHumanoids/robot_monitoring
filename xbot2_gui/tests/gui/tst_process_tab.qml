@@ -103,7 +103,8 @@ QtObject {
         t.wait(400)
         const selfCheck = t.find('objectName=process:self_check')
         t.click(T.findWithin(selfCheck, c => c.tip === 'Start self_check'))
-        T.waitItem(t, 'text~=[self_check] success', 15000)
+        const consolePane = t.find('consolePane')
+        T.waitFor(t, () => consolePane.hasLine('self_check', 'success'), 15000, 'self_check success in the console')
 
         // clean up the made-up processes
         let real = Object.assign({}, system.processes)
@@ -143,7 +144,8 @@ QtObject {
         T.setWindowSize(t, 412, 900)
         t.wait(800)
         T.clickOn(t, 'text=Show in console')
-        T.waitItem(t, 'text=Console Output')
+        T.waitItem(t, 'consolePicker')
+        T.expect(t, t.find('consolePicker').text.startsWith('logger'), 'console not focused on logger')
         T.shot(t, 'phone-console', out)
     }
 }

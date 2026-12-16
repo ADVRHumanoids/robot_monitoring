@@ -16,6 +16,10 @@ Item {
 
     signal restartUi()
 
+    function openSettings() {
+        configPopup.open()
+    }
+
     //
     id: root
 
@@ -161,6 +165,16 @@ Item {
         width: parent.width
         height: parent.height * 0.9
         interactive: true
+        background: Rectangle {
+            color: Qt.lighter(root.palette.window, 1.25)
+            radius: 16
+            Rectangle {
+                // square off the bottom corners
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 16
+                color: parent.color
+            }
+        }
         Configuration {
             client: root.client
             anchors.fill: parent
@@ -169,9 +183,9 @@ Item {
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        padding: root.wide ? 16 : 4
-        leftPadding: 16
-        rightPadding: 16
+        padding: 16
+        leftPadding: root.wide ? 32 : 16
+        rightPadding: root.wide ? 32 : 16
         clip: true
     }
 }

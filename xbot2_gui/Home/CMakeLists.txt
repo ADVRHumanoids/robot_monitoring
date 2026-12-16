@@ -12,8 +12,9 @@ qt_add_qml_module(xbot2_gui_home
     GuiSettingsButton.qml
     LinkStats.qml
     Configuration.qml
-    ConfigurationGeneral.qml
     ConfigurationAudio.qml
+    SettingsCard.qml
+    SettingRow.qml
 )
 
 target_link_libraries(xbot2_gui PRIVATE xbot2_gui_homeplugin)

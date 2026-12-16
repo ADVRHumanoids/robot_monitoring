@@ -3,109 +3,56 @@ import QtQuick.Layouts
 import QtQuick.Controls
 
 import Audio
-import LivePlot
+import Common
 
-ScrollView {
+// Rows of the Audio card in the GUI settings.
+ColumnLayout {
 
-    GridLayout {
+    spacing: 0
 
-        columns: 2
-        // uniformCellHeights: true
-
-        //
-        Label {
-            text: 'Audio Capture'
-        }
+    SettingRow {
+        title: 'Audio capture'
+        description: 'Send this device\'s microphone to the robot.'
 
         Switch {
             id: asrSwitch
-            checked: false
+            padding: 0
+            Accessible.name: 'Audio capture'
+            checked: AudioBroadcaster.active
             onClicked: AudioBroadcaster.active = checked
-
-            Component.onCompleted: checked = AudioBroadcaster.active
-
-            Connections {
-
-                target: AudioBroadcaster
-
-                function onActiveChanged() {
-                    asrSwitch.checked = AudioBroadcaster.active
-                }
-
-                function onLevelChanged() {
-
-                    // plot audio level (while the chart exists, i.e. is shown)
-
-                    let plot = plotLoader.item
-                    if(!plot) {
-                        return
-                    }
-
-                    if(plot.levelTimeSeries === undefined) {
-                        plot.levelTimeSeries = plot.addSeries('level', {}, false)
-                        plot.levelTimeSeries.axisValue.min = 0
-                        plot.levelTimeSeries.axisValue.max = 1.0
-                        plot.initialTime = appData.getTimeNs() * 1e-9
-                    }
-
-                    plot.addPoint(plot.levelTimeSeries, appData.getTimeNs() * 1e-9 - plot.initialTime, AudioBroadcaster.level)
-                }
-            }
-        }
-
-        //
-        Label {
-            text: 'Audio Source'
-        }
-
-        ComboBox {
-            model: AudioBroadcaster.devices
-            onCurrentTextChanged: AudioBroadcaster.currentDevice = currentText
-            Layout.fillWidth: true
-        }
-
-        //
-        Label {
-            text: `Audio Level (${AudioBroadcaster.level.toFixed(2)})`
-        }
-
-        // Qt Graphs needs a window: build the chart only while this page is shown
-        // (inside a closed drawer it has none: "window doesn't exist")
-        Loader {
-
-            id: plotLoader
-            Layout.fillWidth: true
-            active: visible
-
-            sourceComponent: Plotter {
-
-            id: plot
-
-            plotterLegend: plotterLegend
-
-            interactive: false
-
-            // chartView.title: 'Sound level'
-            // chartView.titleColor: palette.text
-            // chartView.margins {
-            //     bottom: 6
-            //     left: 6
-            //     right: 6
-            //     top: 6
-            // }
-
-            property var levelTimeSeries: undefined
-
-            property real initialTime: 0
-
-            PlotterLegend {
-                id: plotterLegend
-                chart: plot.chartView
-                visible:false
-            }
-
-            }
         }
     }
 
+    SettingRow {
+        title: 'Source'
+
+        ComboBox {
+            model: AudioBroadcaster.devices
+            Accessible.name: 'Audio source'
+            Layout.preferredWidth: 240
+            onCurrentTextChanged: AudioBroadcaster.currentDevice = currentText
+        }
+    }
+
+    SettingRow {
+        title: 'Level'
+        description: AudioBroadcaster.active ? '' : 'Turn on audio capture to see the level.'
+
+        Rectangle {
+            Layout.preferredWidth: 240
+            Layout.preferredHeight: 6
+            radius: 3
+            color: Qt.rgba(1, 1, 1, 0.1)
+            Accessible.role: Accessible.ProgressBar
+            Accessible.name: `Audio level ${(AudioBroadcaster.level * 100).toFixed(0)} %`
+
+            Rectangle {
+                width: parent.width * Math.max(0, Math.min(1, AudioBroadcaster.level))
+                height: parent.height
+                radius: 3
+                color: CommonProperties.colors.statusOk
+                visible: AudioBroadcaster.active
+            }
+        }
+    }
 }

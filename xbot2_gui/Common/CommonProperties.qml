@@ -213,6 +213,7 @@ Item {
         category: 'configuration_general'
         property alias showSoftEmergency: config.showSoftEmergency
         property alias showMonWidget: config.showMonWidget
+        property alias showLauncherDashboard: config.showLauncherDashboard
     }
 
 }

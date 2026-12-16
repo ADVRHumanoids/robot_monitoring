@@ -11,6 +11,14 @@ from concert_launcher import remote
 from concert_launcher import Launcher as ConcertLauncher
 from concert_launcher.connections import default_connection_manager
 from concert_launcher.errors import RemoteConnectionError
+try:
+    # exclusive resources (processes that cannot run together); an older
+    # concert_launcher has none: no process is ever blocked
+    from concert_launcher import conflicts
+    from concert_launcher.errors import ResourceConflictError
+except ImportError:
+    conflicts = None
+    ResourceConflictError = None
 
 from .server import ServerBase
 from . import utils
@@ -159,6 +167,8 @@ class Launcher:
                 'depends': list(self.cfg[p].get('depends', [])),
                 'exit_code': self.exit_code(p, status[p]),
                 'since': self.status_since.get(p),
+                'resources': self.resources_of(p),
+                'blocked_by': self.blocked_by(p),
             })
 
 
@@ -279,14 +289,25 @@ class Launcher:
             body = await request.text()
             user_params = {}
             user_variants = []
+            force = False
             if len(body) > 0:
                 body = json.loads(body)
                 user_params, user_variants = self.parse_start_options(process=process, 
-                                                                      options=body['options'])
+                                                                      options=body.get('options', {}))
+                # start even if another process holds a resource it needs
+                force = bool(body.get('force', False))
             user_params.update({'roslaunch': 'roslaunch'})
-            res['success'] = await self.start(process=process, 
-                                              user_params=user_params, 
-                                              user_variants=user_variants)
+            try:
+                res['success'] = await self.start(process=process, 
+                                                  user_params=user_params, 
+                                                  user_variants=user_variants,
+                                                  force=force)
+            except Exception as e:
+                if ResourceConflictError is None or not isinstance(e, ResourceConflictError):
+                    raise
+                # refused, nothing started: the GUI can offer force start
+                res['message'] = str(e)
+                res['blocked_by'] = self.blocked_by_entries(e.blockers)
         elif cmd == 'stop':
             res['success'] = await self.kill(process=process)
         elif cmd == 'kill':
@@ -400,6 +421,7 @@ class Launcher:
                     'status': status[p],
                     'exit_code': self.exit_code(p, status[p]),
                     'since': self.status_since.get(p),
+                    'blocked_by': self.blocked_by(p),
                 }
 
                 msg_str = json.dumps(msg)
@@ -715,7 +737,49 @@ class Launcher:
         return user_params, user_variants
     
 
-    async def start(self, process, user_params={}, user_variants=[]):
+    def launcher_states(self):
+        """process -> concert_launcher state, from the latest polled status"""
+        states = {'Running': 'RUNNING', 'Waiting': 'STARTING', 'Killing': 'STOPPING',
+                  'unknown': 'UNAVAILABLE', 'Stopped': 'STOPPED', 'Killed': 'DEAD'}
+        return {p: states.get(s, 'STOPPED') for p, s in self.status_cache.items()}
+
+
+    def resources_of(self, process):
+        """[{name, description}] of the resources process uses"""
+        if conflicts is None:
+            return []
+        try:
+            described = conflicts.descriptions(self.cfg)
+            return [{'name': r, 'description': described.get(r, '')}
+                    for r in conflicts.resources_of(self.cfg, process)]
+        except Exception as e:
+            logger.warning(f'resources of {process}: {e}')
+            return []
+
+
+    def blocked_by(self, process):
+        """why process cannot start now: [{resource, holder, holder_status,
+        via}], empty when it can (or when it runs: it holds what it needs)"""
+        if conflicts is None:
+            return []
+        try:
+            return self.blocked_by_entries(
+                conflicts.blockers(self.cfg, self.launcher_states(), process))
+        except Exception as e:
+            # an invalid config (unknown dependency, cycle) blocks nothing
+            # here: starting reports it
+            logger.debug(f'blockers of {process}: {e}')
+            return []
+
+
+    def blocked_by_entries(self, blockers):
+        return [{'resource': b['resource'],
+                 'holder': b['holder'],
+                 'holder_status': self.status_cache.get(b['holder'], 'unknown'),
+                 'via': b['via']} for b in blockers]
+
+
+    async def start(self, process, user_params={}, user_variants=[], force=False):
         
         async def on_launcher_event(proc, text):
 
@@ -732,11 +796,11 @@ class Launcher:
             pbmsg.process_output.out = f'[{proc}] {text}'
             await self.srv.ws_send_to_all(pbmsg)
         
-        return await exe.execute_process(process=process, 
-                                         cfg=self.cfg,
-                                         params=user_params,
-                                         variants=user_variants,
-                                         notify_event=on_launcher_event)
+        launcher = ConcertLauncher(self.cfg, connection_manager=default_connection_manager)
+        options = dict(params=user_params, variants=user_variants, notify_event=on_launcher_event)
+        if conflicts is not None:
+            options['force'] = force
+        return await launcher.execute_process(process, **options)
     
     async def kill(self, process, graceful=True):
 

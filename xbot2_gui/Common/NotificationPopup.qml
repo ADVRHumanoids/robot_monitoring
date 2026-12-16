@@ -8,6 +8,9 @@ Control {
 
     property bool autoscroll: true
 
+    // number of messages passing the verbosity filter
+    readonly property int shownCount: filteredModel.count
+
     function addMsg(txt, name, level = 0) {
 
         model.append({'txt': txt, 'name': name, 'level': level})

@@ -141,9 +141,9 @@ ApplicationWindow {
         id: pagesModel
 
         PageItem {
-            name: "Network"
+            name: "Home"
             page: "/qt/qml/Home/HelloScreen.qml"
-            iconText: MaterialSymbolNames.netSettings
+            iconText: MaterialSymbolNames.home
             iconFont: syms.font.family
             active: true
         }

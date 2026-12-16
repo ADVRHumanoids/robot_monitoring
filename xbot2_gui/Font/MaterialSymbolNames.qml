@@ -5,6 +5,9 @@ import QtQuick
 Item {
     property string hamburger: '\ue5d2'
     property string home: '\ue88a'
+    property string expandMore: '\ue5cf'
+    property string chevronRight: '\ue5cc'
+    property string dns: '\ue875'
     property string settings: '\ue8b8'
     property string joystick: '\uf5ee'
     property string controller: '\uf135'

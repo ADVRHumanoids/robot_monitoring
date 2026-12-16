@@ -18,6 +18,32 @@ Item {
         property color secondaryText: Material.secondaryTextColor
         property color cardBackground: Qt.rgba(1, 1, 1, 0.075)
         property color frame: Material.frameColor
+
+        // status colors, readable as text on the dark background
+        property color statusOk: '#66bb6a'
+        property color statusWarn: '#ffd54f'
+        property color statusErr: '#ff8a80'
+        property color statusOff: '#9e9e9e'
+
+        // soft card borders, one per status
+        function statusBorder(kind) {
+            switch(kind) {
+            case 'ok': return Qt.rgba(0.506, 0.780, 0.518, 0.22)
+            case 'warn': return Qt.rgba(1.0, 0.835, 0.310, 0.25)
+            case 'err': return Qt.rgba(0.902, 0.271, 0.271, 0.40)
+            case 'off': return Qt.rgba(1, 1, 1, 0.22)
+            default: return Qt.rgba(1, 1, 1, 0.06)
+            }
+        }
+
+        function statusColor(kind) {
+            switch(kind) {
+            case 'ok': return statusOk
+            case 'warn': return statusWarn
+            case 'err': return statusErr
+            default: return statusOff
+            }
+        }
     }
 
     property Item geom: Item {

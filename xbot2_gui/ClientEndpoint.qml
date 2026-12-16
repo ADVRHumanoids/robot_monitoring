@@ -79,6 +79,57 @@ Item
     // generic message
     signal objectReceived(var msg)
 
+    // connection state shown by the Home page
+    // last reason the server could not be reached ('' after a successful connection)
+    property string lastError: ''
+    // number of failed attempts since the last successful connection or connectTo()
+    property int retryAttempt: 0
+    // true while the client keeps trying to reach the server
+    readonly property bool retrying: retryConnect.running
+    // set by stopRetrying(), cleared by connectTo() and resumeRetrying()
+    property bool retryPaused: false
+    // most recent servers first: [{address, host, port, lastConnected (ms since epoch)}]
+    property var recentServers: []
+    readonly property int maxRecentServers: 5
+
+    // connect to a (possibly different) server
+    function connectTo(host, port) {
+        if(host !== root.hostname || port !== root.port) {
+            root.active = false
+            root.hostname = host
+            root.port = port
+        }
+        root.lastError = ''
+        root.retryAttempt = 0
+        root.retryPaused = false
+        root.active = true
+    }
+
+    function disconnectFromServer() {
+        root.retryPaused = true
+        root.active = false
+    }
+
+    function stopRetrying() {
+        root.retryPaused = true
+    }
+
+    function resumeRetrying() {
+        root.retryAttempt = 0
+        root.retryPaused = false
+    }
+
+    function forgetServer(address) {
+        root.recentServers = root.recentServers.filter(s => s.address !== address)
+    }
+
+    function _rememberServer() {
+        const address = `${root.hostname}:${root.port}`
+        let list = root.recentServers.filter(s => s.address !== address)
+        list.unshift({address: address, host: root.hostname, port: root.port, lastConnected: Date.now()})
+        root.recentServers = list.slice(0, root.maxRecentServers)
+    }
+
     // numeric fields
     property var objNumericFields: Object()
 
@@ -196,6 +247,10 @@ Item
 
             root.connected('Server connected')
 
+            root.lastError = ''
+            root.retryAttempt = 0
+            root._rememberServer()
+
             root.sendTextMessage(JSON.stringify({'type': 'protobuf_capabilities', 'compression': 'zlib'}))
             root.isConnected = true
 
@@ -226,6 +281,7 @@ Item
 
         onErrorOccurred: function(err) {
             CommonProperties.notifications.error('Error: ' + err, 'webclient')
+            root.lastError = String(err)
             root.error(err)
         }
     }
@@ -402,13 +458,23 @@ Item
         id: retryConnect
         interval: 333
         repeat: true
-        running: !root.active
+        running: !root.active && !root.retryPaused && root.hostname !== '' && root.port > 0
 
         onTriggered: {
+            const host = root.hostname
+            const port = root.port
             doRequestAsync('GET', '/version', '', true)
             .then((res) => {
+                   if(root.hostname !== host || root.port !== port || root.retryPaused) return
                    console.log('server is alive, connecting ws')
                    root.active = true
+                  })
+            .catch((err) => {
+                   if(root.hostname !== host || root.port !== port) return
+                   root.retryAttempt += 1
+                   // keep the socket's reason (e.g. connection refused) when there is one
+                   if(err) root.lastError = String(err)
+                   else if(root.lastError === '') root.lastError = 'server not answering'
                   })
         }
     }
@@ -432,7 +498,15 @@ Item
         property alias hostname: root.hostname
         property alias port: root.port
         property alias forceWebsocket: root.forceWebsocket
+        property string recentServers: '[]'
+        id: clientSettings
     }
+
+    onRecentServersChanged: {
+        if(_recentLoaded) clientSettings.recentServers = JSON.stringify(root.recentServers)
+    }
+
+    property bool _recentLoaded: false
 
     onForceWebsocketChanged: {
         if(root.forceWebsocket) {
@@ -453,6 +527,11 @@ Item
     }
 
     Component.onCompleted: {
+        try {
+            const list = JSON.parse(clientSettings.recentServers)
+            if(Array.isArray(list)) root.recentServers = list
+        } catch(err) {}
+        root._recentLoaded = true
         if(appData.portFromCmdLine) {
             root.port = appData.port
         }

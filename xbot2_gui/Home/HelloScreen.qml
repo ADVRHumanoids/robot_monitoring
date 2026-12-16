@@ -1,32 +1,39 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import Qt.labs.settings
 
 import Common
-import LivePlot
 import Main
-import Font
 
-MultiPaneResponsiveLayout {
-
+// Home page: connect to a server, then an overview of the connection,
+// the robot and the link.
+Item {
 
     property ClientEndpoint client
 
+    // warnings and errors since the page was last shown (badge in the navigation)
+    property int numErrors: 0
+
+    signal restartUi()
+
+    //
+    id: root
+
+    // "Change server" keeps the connection until another server answers
+    property bool changingServer: false
+    readonly property bool showConnect: !client.isConnected || changingServer
+    // two panes side by side, else one scrolling column
+    readonly property bool wide: width >= 900
+
+    LinkStats {
+        id: stats
+        client: root.client
+    }
+
     Connections {
-
-        target: client
-
-        function onError(msg) {
-            root.setError(msg)
-        }
-
-        function onConnected(msg) {
-            root.setConnected(msg)
-        }
-
-        function onFinalized() {
-            print('finalized!')
+        target: root.client
+        function onIsConnectedChanged() {
+            if(root.client.isConnected) root.changingServer = false
         }
     }
 
@@ -35,50 +42,117 @@ MultiPaneResponsiveLayout {
         target: CommonProperties.notifications
 
         function onNewInfo(txt, name) {
-            notiPopup.addMsg(txt, name)
+            overview.log.addMsg(txt, name)
         }
 
         function onNewWarning(txt, name) {
-            notiPopup.addMsg(txt, name, 1)
+            overview.log.addMsg(txt, name, 1)
             root.numErrors += 1
         }
 
         function onNewError(txt, name) {
-            notiPopup.addMsg(txt, name, 2)
+            overview.log.addMsg(txt, name, 2)
             root.numErrors += 1
         }
     }
 
-    property int numEvents: 0
-    property int numErrors: 0
-
-    signal restartUi()
-
-    function setError(msg) {
-        srvStatus.msgText.text = msg
-        srvStatus.msgText.color = CommonProperties.colors.err
+    ConnectView {
+        anchors.fill: parent
+        visible: root.showConnect
+        client: root.client
+        changingServer: root.changingServer
+        onSettingsRequested: configPopup.open()
+        onCancelRequested: root.changingServer = false
     }
 
-    function setConnected(msg) {
-        srvStatus.msgText.text = msg
-        srvStatus.msgText.color = Qt.lighter(CommonProperties.colors.ok, 2)
+    ColumnLayout {
+
+        anchors.fill: parent
+        visible: !root.showConnect
+        spacing: 16
+
+        // header
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Label {
+                text: 'Home'
+                font.pixelSize: 22
+                font.weight: Font.Medium
+            }
+
+            Label {
+                text: `xbot2 GUI ${appData.version.join('.')}`
+                font.pixelSize: 12
+                color: CommonProperties.colors.secondaryText
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+            }
+
+            GuiSettingsButton {
+                onClicked: configPopup.open()
+            }
+        }
+
+        ScrollView {
+
+            id: scroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+
+            GridLayout {
+
+                width: scroll.availableWidth
+                height: root.wide ? Math.max(implicitHeight, scroll.availableHeight) : implicitHeight
+                columns: root.wide ? 2 : 1
+                uniformCellWidths: root.wide
+                columnSpacing: CommonProperties.geom.margins
+                rowSpacing: 20
+
+                Pane {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: root.wide
+                    Layout.alignment: Qt.AlignTop
+                    padding: root.wide ? 16 : 0
+                    background: Rectangle {
+                        visible: root.wide
+                        radius: 12
+                        color: Qt.lighter(root.palette.window)
+                    }
+
+                    OverviewPane {
+                        id: overview
+                        anchors.fill: parent
+                        client: root.client
+                        stats: stats
+                        compact: !root.wide
+                        onChangeServerRequested: root.changingServer = true
+                    }
+                }
+
+                Pane {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: root.wide
+                    Layout.alignment: Qt.AlignTop
+                    padding: root.wide ? 16 : 0
+                    background: Rectangle {
+                        visible: root.wide
+                        radius: 12
+                        color: Qt.lighter(root.palette.window)
+                    }
+
+                    DetailsPane {
+                        anchors.fill: parent
+                        client: root.client
+                        stats: stats
+                        compact: !root.wide
+                    }
+                }
+            }
+        }
     }
-
-    function setProgress(msg) {
-        statusText.text = msg
-    }
-
-
-    // private
-    id: root
-
-
-
-    MaterialSymbols {
-        id: syms
-    }
-
-
 
     Drawer {
         id: configPopup
@@ -95,93 +169,9 @@ MultiPaneResponsiveLayout {
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        padding: layout.expanded ? 16 : 4
+        padding: root.wide ? 16 : 4
         leftPadding: 16
         rightPadding: 16
         clip: true
     }
-
-
-    ScrollView {
-
-        property string iconText: 'Status'
-        property string iconChar: MaterialSymbolNames.vitals
-
-        id: scroll
-        contentWidth: availableWidth
-
-        Column {
-
-            id: leftCol
-            spacing: CommonProperties.geom.spacing * 2
-            width: scroll.contentWidth
-
-            SectionHeader {
-                text: `XBot2 GUI ${appData.version.join('.')}`
-                SmallToolButton {
-                    text: MaterialSymbolNames.settings
-                    font.family: syms.font.family
-                    font.pixelSize: 24
-                    onClicked: configPopup.open()
-                }
-                width: leftCol.width
-            }
-
-            ServerStatusCard {
-                id: srvStatus
-                client: root.client
-                width: scroll.availableWidth
-                backgroundColor: Qt.rgba(1, 1, 1, 0.01)
-            }
-
-            StatisticsCard {
-                client: root.client
-                width: scroll.availableWidth
-                backgroundColor: srvStatus.backgroundColor
-
-            }
-
-        }
-    }
-
-    ColumnLayout {
-
-        property string iconText: 'Server log'
-        property string iconChar: MaterialSymbolNames.log
-
-        id: textCol
-        spacing: CommonProperties.geom.spacing
-
-        SectionHeader {
-            text: parent.iconText
-            Layout.fillWidth: true
-        }
-
-        Row {
-
-            CheckBox {
-                id: verbosityCheck
-                text: 'Verbose'
-                checked: false
-            }
-
-            CheckBox {
-                id: autoscrollCheck
-                text: 'Autoscroll'
-                checked: true
-            }
-
-        }
-
-        NotificationPopup {
-            id: notiPopup
-            verbosity: verbosityCheck.checked ? 0 : 1
-            autoscroll: autoscrollCheck.checked
-            Layout.fillHeight: true
-            Layout.fillWidth: true
-            onDismissRequested: clear()
-        }
-
-    }
-
 }

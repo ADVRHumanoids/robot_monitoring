@@ -14,6 +14,7 @@ import sys
 import psutil
 import logging
 import time
+import socket
 import struct
 import zlib
 import ssl 
@@ -514,7 +515,9 @@ class Xbot2WebServer(ServerBase):
             {
                 'success': True,
                 'message': 'got version',
-                'version': version
+                'version': version,
+                # lets clients show which machine they reached behind an IP
+                'hostname': socket.gethostname()
             }
         ))
 

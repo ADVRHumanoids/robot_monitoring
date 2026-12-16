@@ -88,7 +88,12 @@ Item
     readonly property bool retrying: retryConnect.running
     // set by stopRetrying(), cleared by connectTo() and resumeRetrying()
     property bool retryPaused: false
-    // most recent servers first: [{address, host, port, lastConnected (ms since epoch)}]
+    // from GET /version once connected ('' when unknown or with older servers)
+    property string serverVersion: ''
+    property string serverHostname: ''
+    // "host:port", followed by the server's machine name when it differs
+    readonly property string serverLabel: root.displayAddress(`${root.hostname}:${root.port}`, root.serverHostname)
+    // most recent servers first: [{address, host, port, name, lastConnected (ms since epoch)}]
     property var recentServers: []
     readonly property int maxRecentServers: 5
 
@@ -119,6 +124,10 @@ Item
         root.retryPaused = false
     }
 
+    function displayAddress(address, name) {
+        return name && !address.startsWith(name + ':') ? `${address} (${name})` : address
+    }
+
     function forgetServer(address) {
         root.recentServers = root.recentServers.filter(s => s.address !== address)
     }
@@ -126,7 +135,9 @@ Item
     function _rememberServer() {
         const address = `${root.hostname}:${root.port}`
         let list = root.recentServers.filter(s => s.address !== address)
-        list.unshift({address: address, host: root.hostname, port: root.port, lastConnected: Date.now()})
+        const old = root.recentServers.find(s => s.address === address)
+        const name = root.serverHostname || (old ? old.name : '') || ''
+        list.unshift({address: address, host: root.hostname, port: root.port, name: name, lastConnected: Date.now()})
         root.recentServers = list.slice(0, root.maxRecentServers)
     }
 
@@ -251,6 +262,17 @@ Item
             root.retryAttempt = 0
             root._rememberServer()
 
+            const host = root.hostname
+            const port = root.port
+            root.doRequestAsync('GET', '/version', '', true)
+            .then((res) => {
+                      if(!root.isConnected || root.hostname !== host || root.port !== port) return
+                      root.serverVersion = res.version ?? ''
+                      root.serverHostname = res.hostname ?? ''
+                      root._rememberServer()
+                  })
+            .catch((err) => {})
+
             root.sendTextMessage(JSON.stringify({'type': 'protobuf_capabilities', 'compression': 'zlib'}))
             root.isConnected = true
 
@@ -273,6 +295,8 @@ Item
 
         onDisconnected: {
             root.isConnected = false
+            root.serverVersion = ''
+            root.serverHostname = ''
             root.isFinalized = false
             root.srvRtt = 0
             root.udpZlibSupported = false

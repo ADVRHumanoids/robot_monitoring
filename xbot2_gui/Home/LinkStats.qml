@@ -21,7 +21,7 @@ QtObject {
     property real cpuTotal: 0
     property real cpuMain: 0
     property real memMB: 0
-    property string serverVersion: ''
+    readonly property string serverVersion: client ? client.serverVersion : ''
 
     // one row per stream: {name, msgPerSec, kbps, share, totalMsgs, totalKb}
     property ListModel streams: ListModel {}
@@ -149,16 +149,6 @@ QtObject {
     property Connections _clientConn: Connections {
         target: root.client
 
-        function onIsConnectedChanged() {
-            if(!root.client.isConnected) {
-                root.serverVersion = ''
-                return
-            }
-            root.client.doRequestAsync('GET', '/version', '')
-            .then((res) => { root.serverVersion = res.version })
-            .catch((err) => {})
-        }
-
         function onObjectReceived(obj) {
             if(obj.type !== 'server_stats') return
             for(const k of Object.keys(root._srvSum)) {
@@ -166,9 +156,5 @@ QtObject {
             }
             root._srvCount += 1
         }
-    }
-
-    Component.onCompleted: {
-        if(client && client.isConnected) _clientConn.onIsConnectedChanged()
     }
 }

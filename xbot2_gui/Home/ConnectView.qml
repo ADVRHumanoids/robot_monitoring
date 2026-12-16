@@ -121,7 +121,7 @@ ScrollView {
                             Layout.fillWidth: true
 
                             Label {
-                                text: root.state_ === 'ok' ? `Connected to ${root.currentAddress}`
+                                text: root.state_ === 'ok' ? `Connected to ${client.serverLabel}`
                                       : root.state_ === 'busy' ? `Connecting to ${root.currentAddress}…`
                                       : 'Not connected'
                                 font.weight: Font.Medium
@@ -245,7 +245,7 @@ ScrollView {
                                 Layout.fillWidth: true
 
                                 Label {
-                                    text: modelData.address
+                                    text: client.displayAddress(modelData.address, modelData.name)
                                     font.weight: Font.Medium
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true

@@ -322,7 +322,7 @@ ColumnLayout {
         Label {
             width: restartDialog.parent ? Math.min(360, restartDialog.parent.width - 96) : 360
             wrapMode: Text.Wrap
-            text: `Every GUI connected to ${client.hostname}:${client.port} loses the connection `
+            text: `Every GUI connected to ${client.serverLabel} loses the connection `
                   + 'while the server restarts. This GUI reconnects on its own.'
         }
 

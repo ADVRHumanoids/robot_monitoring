@@ -51,7 +51,7 @@ ColumnLayout {
                     Layout.fillWidth: true
 
                     Label {
-                        text: `Connected to ${client.hostname}:${client.port}`
+                        text: `Connected to ${client.serverLabel}`
                         font.pixelSize: CommonProperties.font.h3
                         font.weight: Font.Medium
                         Layout.fillWidth: true

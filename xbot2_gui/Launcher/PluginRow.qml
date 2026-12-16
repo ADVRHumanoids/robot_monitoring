@@ -23,6 +23,7 @@ OutlinedCard {
 
     readonly property bool active: S.pluginActive(plugin.state)
     // CPU time per run, against the period it must fit in
+    readonly property bool showsLoad: active && plugin.period > 0
     readonly property real load: plugin.period > 0 && plugin.cpu >= 0 ? plugin.cpu / plugin.period : 0
 
     //
@@ -37,7 +38,11 @@ OutlinedCard {
     readonly property bool commandable: plugin.state !== 'InitFailed' && plugin.state !== ''
 
     function ms(seconds) {
-        return (seconds * 1000).toFixed(seconds < 0.001 ? 2 : 1) + ' ms'
+        return msValue(seconds) + ' ms'
+    }
+
+    function msValue(seconds) {
+        return (seconds * 1000).toFixed(seconds < 0.001 ? 2 : 1)
     }
 
     contentItem: ColumnLayout {
@@ -83,6 +88,8 @@ OutlinedCard {
                             Layout.maximumWidth: implicitWidth
                         }
                         Label {
+                            // running: the dot and the CPU bar say it
+                            visible: !root.showsLoad
                             text: S.pluginStateText(root.plugin.state)
                             font.pixelSize: 12
                             color: S.pluginKind(root.plugin.state) === 'off'
@@ -91,14 +98,19 @@ OutlinedCard {
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
+                        // CPU time per run / period; the bar below draws it
+                        Label {
+                            visible: root.showsLoad
+                            text: `${root.msValue(Math.max(root.plugin.cpu, 0))} / ${root.ms(root.plugin.period)}`
+                            font.pixelSize: 11
+                            color: CommonProperties.colors.secondaryText
+                        }
                     }
 
-                    RowLayout {
-                        visible: root.active && root.plugin.period > 0
-                        spacing: 8
-                        Layout.fillWidth: true
-
-                        ProgressBar {
+                    // the bar has a line of its own: it stays readable in a
+                    // half-width row
+                    ProgressBar {
+                            visible: root.showsLoad
                             from: 0
                             to: 1
                             value: Math.min(root.load, 1)
@@ -108,15 +120,6 @@ OutlinedCard {
                             Layout.fillWidth: true
                             Accessible.name: `CPU time ${Math.round(root.load * 100)} % of the period`
                         }
-
-                        Label {
-                            text: `${root.ms(Math.max(root.plugin.cpu, 0))} / ${root.ms(root.plugin.period)}`
-                            font.pixelSize: 11
-                            color: CommonProperties.colors.secondaryText
-                            horizontalAlignment: Text.AlignRight
-                            Layout.preferredWidth: 110
-                        }
-                    }
                 }
 
                 SmallToolButton {

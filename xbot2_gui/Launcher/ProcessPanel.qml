@@ -58,10 +58,8 @@ Item {
     //
     id: root
 
-    // narrowest a row gets before the list drops a column; plugin rows
-    // carry a CPU bar and need more
+    // narrowest a row gets before the list drops a column
     property int minRowWidth: 280
-    property int minPluginRowWidth: 420
 
     // start options chosen per process; outlive the rows
     property var _optionValues: ({})
@@ -509,21 +507,18 @@ Item {
                         Section {
                             title: 'Failed'
                             titleColor: CommonProperties.colors.statusErr
-                            minRowWidth: root.minPluginRowWidth
                             names: root._names(root._pluginRows(['Aborted', 'InitFailed']))
                             delegate: pluginDelegate
                         }
 
                         Section {
                             title: 'Running'
-                            minRowWidth: root.minPluginRowWidth
                             names: root._names(root._pluginRows(['Running', 'Starting', 'Stopping']))
                             delegate: pluginDelegate
                         }
 
                         Section {
                             title: 'Stopped'
-                            minRowWidth: root.minPluginRowWidth
                             names: root._names(root._pluginRows(['Stopped', 'Initialized', '']))
                             delegate: pluginDelegate
                         }

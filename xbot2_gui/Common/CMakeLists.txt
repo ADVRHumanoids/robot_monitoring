@@ -43,6 +43,8 @@ qt_add_qml_module(xbot2_gui_common
     QML_FILES TokenInput.qml
     QML_FILES StatusDot.qml
     QML_FILES OutlinedCard.qml
+    QML_FILES NotificationStore.qml
+    QML_FILES NotificationsPanel.qml
 )
 
 target_link_libraries(xbot2_gui PRIVATE

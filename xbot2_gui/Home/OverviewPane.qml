@@ -11,8 +11,6 @@ ColumnLayout {
     property ClientEndpoint client
     property LinkStats stats
     property bool compact: false
-    // the message log, until notifications get their own store and panel
-    property alias log: logView
 
     signal changeServerRequested()
 
@@ -22,6 +20,7 @@ ColumnLayout {
 
     function transportText() {
         if(client.forceWebsocket) return 'WebSocket only (UDP off)'
+        if(!stats.sampled) return 'WebSocket, checking UDP…'
         return stats.rxUdpKbps > 0 ? 'UDP and WebSocket' : 'WebSocket, UDP not working'
     }
 
@@ -61,7 +60,7 @@ ColumnLayout {
                     Label {
                         text: [stats.serverVersion,
                                root.transportText(),
-                               `ping ${stats.pingMs.toFixed(0)} ms`].filter(s => s !== '').join(' · ')
+                               stats.pingMs > 0 ? `ping ${stats.pingMs.toFixed(0)} ms` : ''].filter(s => s !== '').join(' · ')
                         font.pixelSize: 12
                         color: CommonProperties.colors.secondaryText
                         Layout.fillWidth: true
@@ -121,7 +120,7 @@ ColumnLayout {
 
                     Label {
                         text: client.robotConnected
-                              ? `Joint states at ${stats.telemetryHz.toFixed(0)} Hz`
+                              ? (stats.sampled ? `Joint states at ${stats.telemetryHz.toFixed(0)} Hz` : 'Joint states arriving')
                               : 'The server is up but no joint states are arriving. Is xbot2 running?'
                         font.pixelSize: 12
                         color: CommonProperties.colors.secondaryText
@@ -133,51 +132,94 @@ ColumnLayout {
         }
     }
 
-    // message log (temporary: replaced by "Latest notifications" and the
-    // notifications panel once they exist)
+    // latest warnings and errors; the bell opens all of them
     HomeSection {
 
-        id: logSection
-        title: 'Messages'
+        id: latestSection
+        readonly property var store: CommonProperties.notifications
+        readonly property int unread: store.unreadErrors + store.unreadWarnings
+        readonly property var items: { store.revision; return store.latest(3) }
+
+        title: 'Latest notifications'
         collapsible: root.compact
         collapsed: root.compact
+        summary: unread > 0 ? `${unread} unread` : ''
+        summaryColor: CommonProperties.colors.statusErr
         Layout.fillWidth: true
-        Layout.fillHeight: !collapsed
 
         headerItems: [
-            Switch {
-                id: verboseSwitch
-                text: 'Show info'
-                checked: false
+            Button {
+                text: 'Show all'
+                flat: true
+                onClicked: CommonProperties.notifications.panelRequested()
             }
         ]
 
-        NotificationPopup {
-            id: logView
-            verbosity: verboseSwitch.checked ? 0 : 1
-            autoscroll: true
+        OutlinedCard {
+
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 160
-            Layout.preferredHeight: root.compact ? 260 : -1
-            onDismissRequested: clear()
+            padding: 0
+            topPadding: 4
+            bottomPadding: 4
 
-            Label {
-                visible: logView.shownCount === 0
-                anchors.centerIn: parent
-                width: parent.width - 32
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                text: verboseSwitch.checked ? 'No messages yet' : 'No warnings or errors'
-                color: CommonProperties.colors.secondaryText
-            }
+            contentItem: ColumnLayout {
 
-            background: Rectangle {
-                color: CommonProperties.colors.cardBackground
-                radius: CommonProperties.geom.cardRadius
-                border.width: 2
-                border.color: CommonProperties.colors.statusBorder('')
+                spacing: 0
+
+                Label {
+                    visible: latestSection.items.length === 0
+                    text: 'No warnings or errors'
+                    color: CommonProperties.colors.secondaryText
+                    Layout.margins: 14
+                }
+
+                Repeater {
+
+                    model: latestSection.items
+
+                    RowLayout {
+
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 14
+                        Layout.rightMargin: 14
+                        Layout.topMargin: 6
+                        Layout.bottomMargin: 6
+                        spacing: 12
+
+                        Label {
+                            text: new Date(modelData.time).toLocaleTimeString(Qt.locale(), 'hh:mm:ss')
+                            font.family: 'monospace'
+                            font.pixelSize: 12
+                            color: CommonProperties.colors.secondaryText
+                            Layout.alignment: Qt.AlignTop
+                        }
+
+                        Label {
+                            text: modelData.source
+                            color: CommonProperties.colors.secondaryText
+                            elide: Text.ElideRight
+                            Layout.preferredWidth: 72
+                            Layout.alignment: Qt.AlignTop
+                        }
+
+                        Label {
+                            text: modelData.text + (modelData.count > 1 ? `  ×${modelData.count}` : '')
+                            textFormat: Text.PlainText
+                            color: modelData.severity === 2 ? CommonProperties.colors.statusErr
+                                                            : CommonProperties.colors.statusWarn
+                            font.weight: modelData.unread ? Font.Medium : Font.Normal
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
             }
         }
+    }
+
+    Item {
+        Layout.fillHeight: true
     }
 }

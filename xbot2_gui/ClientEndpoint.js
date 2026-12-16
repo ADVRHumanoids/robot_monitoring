@@ -116,9 +116,18 @@ function httpRequestAsync(verb, url, body, quiet = false) {
 
                 xhr.onload = () => {
 
-                    if(!quiet && !notifyStatus(verb, url, xhr))
+                    // an error status has no JSON to parse (quiet or not)
+                    if(xhr.status < 200 || xhr.status >= 300)
                     {
-                        reject(xhr.statusText);
+                        if(!quiet) {
+                            notifyStatus(verb, url, xhr)
+                        }
+                        reject(xhr.statusText || `${xhr.status}`);
+                        return;
+                    }
+
+                    if(!quiet) {
+                        notifyStatus(verb, url, xhr)
                     }
 
                     try {
@@ -129,8 +138,11 @@ function httpRequestAsync(verb, url, body, quiet = false) {
                         resolve(object);
                     }
                     catch(err) {
-                        error(verb + ' ' + url + ': failed to parse message: ' + xhr.responseText.toString())
-                        reject(verb + ' ' + url + ': failed to parse message: ' + xhr.responseText.toString())
+                        const msg = verb + ' ' + url + ': failed to parse message: ' + xhr.responseText.toString()
+                        if(!quiet) {
+                            error(msg)
+                        }
+                        reject(msg)
                     }
 
                 }

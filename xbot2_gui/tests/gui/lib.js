@@ -54,5 +54,7 @@ function setWindowSize(t, w, h) {
 
 // screenshots go to $XBOT2_GUI_TEST_OUT when set
 function shot(t, name, outDir) {
-    if(outDir) t.grab(`${outDir}/${name}`)
+    if(!outDir) return
+    t.wait(300)  // let open/close animations finish
+    t.grab(`${outDir}/${name}`)
 }

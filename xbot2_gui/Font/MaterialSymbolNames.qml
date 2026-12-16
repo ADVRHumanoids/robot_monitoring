@@ -8,6 +8,7 @@ Item {
     property string expandMore: '\ue5cf'
     property string chevronRight: '\ue5cc'
     property string dns: '\ue875'
+    property string notifications: '\ue7f4'
     property string settings: '\ue8b8'
     property string joystick: '\uf5ee'
     property string controller: '\uf135'

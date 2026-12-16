@@ -11,9 +11,6 @@ Item {
 
     property ClientEndpoint client
 
-    // warnings and errors since the page was last shown (badge in the navigation)
-    property int numErrors: 0
-
     signal restartUi()
 
     function openSettings() {
@@ -38,25 +35,6 @@ Item {
         target: root.client
         function onIsConnectedChanged() {
             if(root.client.isConnected) root.changingServer = false
-        }
-    }
-
-    Connections {
-
-        target: CommonProperties.notifications
-
-        function onNewInfo(txt, name) {
-            overview.log.addMsg(txt, name)
-        }
-
-        function onNewWarning(txt, name) {
-            overview.log.addMsg(txt, name, 1)
-            root.numErrors += 1
-        }
-
-        function onNewError(txt, name) {
-            overview.log.addMsg(txt, name, 2)
-            root.numErrors += 1
         }
     }
 

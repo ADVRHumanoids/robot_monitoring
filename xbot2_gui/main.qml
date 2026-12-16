@@ -244,6 +244,80 @@ ApplicationWindow {
     }
 
 
+    // notifications: a bell at the bottom of the rail (or the end of the
+    // bottom bar on phones) opens the panel; the badge counts unread
+    // warnings and errors
+    readonly property int unreadProblems: CommonProperties.notifications.unreadErrors
+                                          + CommonProperties.notifications.unreadWarnings
+
+    NavButton {
+        id: bellRail
+        objectName: 'notificationsButton'
+        visible: layout.expanded
+        iconChar: MaterialSymbolNames.notifications
+        text: 'Alerts'
+        Accessible.name: `Notifications, ${mainWindow.unreadProblems} unread`
+        checkedDisplayMode: AbstractButton.TextUnderIcon
+        uncheckedDisplayMode: AbstractButton.TextUnderIcon
+        textFixedWidth: 50
+        checked: notificationsPanel.opened
+        badgeNum: mainWindow.unreadProblems
+        z: 2
+        anchors {
+            horizontalCenter: nav.horizontalCenter
+            bottom: parent.bottom
+            bottomMargin: 16
+        }
+        onClicked: notificationsPanel.opened ? notificationsPanel.close() : notificationsPanel.open()
+    }
+
+    NavButton {
+        id: bellBar
+        objectName: 'notificationsButtonCompact'
+        visible: !layout.expanded
+        iconChar: MaterialSymbolNames.notifications
+        text: 'Alerts'
+        Accessible.name: `Notifications, ${mainWindow.unreadProblems} unread`
+        sizeFactor: 1.25
+        checkedDisplayMode: AbstractButton.IconOnly
+        uncheckedDisplayMode: AbstractButton.IconOnly
+        checked: notificationsPanel.opened
+        badgeNum: mainWindow.unreadProblems
+        z: 2
+        anchors {
+            right: parent.right
+            rightMargin: CommonProperties.geom.margins
+            verticalCenter: navBar.verticalCenter
+        }
+        onClicked: notificationsPanel.opened ? notificationsPanel.close() : notificationsPanel.open()
+    }
+
+    NotificationsPanel {
+        id: notificationsPanel
+        railWidth: layout.expanded ? nav.x + nav.width : 0
+    }
+
+    // open a page by name, and an item in it when the page can reveal one
+    function navigate(pageName, target) {
+        const pages = pagesModel.children
+        for(let i = 0; i < pages.length; i++) {
+            if(pages[i].name !== pageName) continue
+            if(pages[i].active === false) return
+            nav.currentIndex = i
+            Qt.callLater(() => {
+                const page = mainWindow.items[pageName.toLowerCase()]
+                if(target && page && typeof page.reveal === 'function') page.reveal(target)
+            })
+            return
+        }
+    }
+
+    Connections {
+        target: CommonProperties.notifications
+        function onPanelRequested() { notificationsPanel.open() }
+        function onActionRequested(page, target) { mainWindow.navigate(page, target) }
+    }
+
     NavRailWrapper {
 
         id: navBar
@@ -270,11 +344,11 @@ ApplicationWindow {
 
         anchors {
             left: parent.left
-            right: parent.right
+            right: bellBar.left
             bottom: parent.bottom
             margins: 8
             leftMargin: CommonProperties.geom.margins
-            rightMargin: CommonProperties.geom.margins
+            rightMargin: 8
         }
     }
 
@@ -477,34 +551,41 @@ ApplicationWindow {
             }
         }
 
-        onShowPopupChanged: {
-            if(showPopup) hideTimer.running = true
-        }
+        // an error stays until dismissed, warnings hide after a while
+        property bool hasError: false
 
         Timer {
             id: hideTimer
-            interval: 3000
+            interval: 5000
             onTriggered: {
-                // parent.showPopup = false
+                if(!notificationPopup.hasError) notificationPopup.showPopup = false
             }
         }
 
 
         onDismissRequested: {
             showPopup = false
+            hasError = false
+        }
+
+        onShowPopupChanged: {
+            if(!showPopup) hasError = false
         }
 
         Connections {
             target: CommonProperties.notifications
 
             function onNewWarning(txt, name) {
+                if(notificationsPanel.opened) return
                 notificationPopup.addMsg(txt, name, 1)
                 notificationPopup.showPopup = true
                 hideTimer.restart()
             }
 
             function onNewError(txt, name) {
+                if(notificationsPanel.opened) return
                 notificationPopup.addMsg(txt, name, 2)
+                notificationPopup.hasError = true
                 notificationPopup.showPopup = true
                 hideTimer.restart()
             }
@@ -515,12 +596,6 @@ ApplicationWindow {
     // the object handling communication with the backend (server)
     ClientEndpoint {
         id: client
-
-        onObjectReceived: function(obj) {
-            if(obj.type === 'server_log') {
-                CommonProperties.notifications.message(obj.txt, 'webserver', obj.severity)
-            }
-        }
 
         onConnected: {
             nav.construct()

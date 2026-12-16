@@ -93,6 +93,41 @@ Item
     property string serverHostname: ''
     // "host:port", followed by the server's machine name when it differs
     readonly property string serverLabel: root.displayAddress(`${root.hostname}:${root.port}`, root.serverHostname)
+    // notifications from the server: run id and last seq received, to fetch
+    // only what was missed after a reconnection
+    property string _notifServerId: ''
+    property int _notifSeq: 0
+    property bool _notifFetchedOnce: false
+
+    function _fetchNotifications() {
+        const sameRun = root._notifServerId !== ''
+        const query = sameRun ? `?since=${root._notifSeq}&server_id=${encodeURIComponent(root._notifServerId)}` : ''
+        // before the first connection of this session: history, already read;
+        // after a reconnection: what happened while away, unread
+        const read = !root._notifFetchedOnce
+        root.doRequestAsync('GET', '/notifications' + query, '', true)
+        .then((res) => {
+                  root._notifFetchedOnce = true
+                  for(const n of res.notifications ?? []) {
+                      root._onServerNotification(n, read)
+                  }
+              })
+        .catch((err) => {})  // older servers have no history
+    }
+
+    function _onServerNotification(obj, read) {
+        if(obj.server_id && obj.server_id !== root._notifServerId) {
+            root._notifServerId = obj.server_id
+            root._notifSeq = 0
+        }
+        if(obj.seq) root._notifSeq = Math.max(root._notifSeq, obj.seq)
+        CommonProperties.notifications.postServerMessage(obj, read)
+    }
+
+    onObjectReceived: function(obj) {
+        if(obj.type === 'server_log') root._onServerNotification(obj, false)
+    }
+
     // most recent servers first: [{address, host, port, name, lastConnected (ms since epoch)}]
     property var recentServers: []
     readonly property int maxRecentServers: 5
@@ -103,6 +138,10 @@ Item
             root.active = false
             root.hostname = host
             root.port = port
+            // another server: its history is old news
+            root._notifServerId = ''
+            root._notifSeq = 0
+            root._notifFetchedOnce = false
         }
         root.lastError = ''
         root.retryAttempt = 0
@@ -261,6 +300,7 @@ Item
             root.lastError = ''
             root.retryAttempt = 0
             root._rememberServer()
+            root._fetchNotifications()
 
             const host = root.hostname
             const port = root.port

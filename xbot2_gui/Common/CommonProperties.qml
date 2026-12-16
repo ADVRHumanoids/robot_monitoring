@@ -63,36 +63,8 @@ Item {
         property int h4: 14
     }
 
-    property Item notifications: Item {
-
-        function info(txt, name = 'ui') {
-            console.log(`[info][${name}] ${txt}`)
-            newInfo(txt, name)
-        }
-
-        function warning(txt, name = 'ui') {
-            console.log(`[warning][${name}] ${txt}`)
-            newWarning(txt, name)
-        }
-
-        function error(txt, name = 'ui') {
-            console.log(`[error][${name}] ${txt}`)
-            newError(txt, name)
-        }
-
-        function message(txt, name = 'ui', severity = 0) {
-            if(severity === 0) newInfo(txt, name)
-            else if(severity === 1) newWarning(txt, name)
-            else if(severity === 2) newError(txt, name)
-        }
-
-        signal newInfo(string txt, string name)
-
-        signal newWarning(string txt, string name)
-
-        signal newError(string txt, string name)
-
-    }
+    // all notifications of this session (see NotificationStore)
+    property NotificationStore notifications: NotificationStore {}
 
     property Item fontAwesome: Item {
         id: fontAwesome

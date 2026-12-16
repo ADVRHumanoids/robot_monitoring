@@ -78,8 +78,8 @@ ColumnLayout {
 
             Tile {
                 label: 'Ping'
-                value: `${stats.pingMs.toFixed(0)} ms`
-                sub: stats.pingMs < 20 ? 'good' : stats.pingMs < 100 ? 'fair' : 'slow'
+                value: stats.pingMs > 0 ? `${stats.pingMs.toFixed(0)} ms` : '–'
+                sub: stats.pingMs <= 0 ? 'measuring' : stats.pingMs < 20 ? 'good' : stats.pingMs < 100 ? 'fair' : 'slow'
                 status: stats.pingMs < 100 ? '' : 'warn'
                 subColor: status === 'warn' ? CommonProperties.colors.statusWarn
                                             : CommonProperties.colors.secondaryText
@@ -87,8 +87,8 @@ ColumnLayout {
 
             Tile {
                 label: 'Telemetry'
-                value: `${stats.telemetryHz.toFixed(0)} Hz`
-                sub: `${stats.droppedHz.toFixed(0)} dropped/s`
+                value: stats.sampled ? `${stats.telemetryHz.toFixed(0)} Hz` : '–'
+                sub: stats.sampled ? `${stats.droppedHz.toFixed(0)} dropped/s` : 'measuring'
                 status: stats.droppedHz > 0 ? 'warn' : ''
                 subColor: status === 'warn' ? CommonProperties.colors.statusWarn
                                             : CommonProperties.colors.secondaryText
@@ -96,14 +96,14 @@ ColumnLayout {
 
             Tile {
                 label: 'Received'
-                value: root.rate(stats.rxKbps)
-                sub: client.forceWebsocket ? 'UDP off' : `${root.rate(stats.rxUdpKbps)} over UDP`
+                value: stats.sampled ? root.rate(stats.rxKbps) : '–'
+                sub: client.forceWebsocket ? 'UDP off' : stats.sampled ? `${root.rate(stats.rxUdpKbps)} over UDP` : 'measuring'
             }
 
             Tile {
                 label: 'Sent'
-                value: root.rate(stats.txKbps)
-                sub: client.forceWebsocket ? 'UDP off' : `${root.rate(stats.txUdpKbps)} over UDP`
+                value: stats.sampled ? root.rate(stats.txKbps) : '–'
+                sub: client.forceWebsocket ? 'UDP off' : stats.sampled ? `${root.rate(stats.txUdpKbps)} over UDP` : 'measuring'
             }
         }
     }
@@ -272,7 +272,7 @@ ColumnLayout {
         title: 'Server'
         collapsible: root.compact
         collapsed: root.compact
-        summary: `CPU ${stats.cpuTotal.toFixed(0)} % · ${stats.memMB.toFixed(0)} MB`
+        summary: stats.memMB > 0 ? `CPU ${stats.cpuTotal.toFixed(0)} % · ${stats.memMB.toFixed(0)} MB` : ''
         Layout.fillWidth: true
 
         OutlinedCard {
@@ -289,13 +289,13 @@ ColumnLayout {
 
                 Label { text: 'CPU'; color: CommonProperties.colors.secondaryText }
                 Label {
-                    text: `${stats.cpuTotal.toFixed(1)} % (main thread ${stats.cpuMain.toFixed(1)} %)`
+                    text: stats.memMB > 0 ? `${stats.cpuTotal.toFixed(1)} % (main thread ${stats.cpuMain.toFixed(1)} %)` : '–'
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                 }
 
                 Label { text: 'Memory'; color: CommonProperties.colors.secondaryText }
-                Label { text: `${stats.memMB.toFixed(0)} MB`; Layout.fillWidth: true }
+                Label { text: stats.memMB > 0 ? `${stats.memMB.toFixed(0)} MB` : '–'; Layout.fillWidth: true }
             }
         }
 

@@ -23,6 +23,9 @@ QtObject {
     property real memMB: 0
     readonly property string serverVersion: client ? client.serverVersion : ''
 
+    // false until the first sample after connecting: figures are unknown, not 0
+    property bool sampled: false
+
     // one row per stream: {name, msgPerSec, kbps, share, totalMsgs, totalKb}
     property ListModel streams: ListModel {}
 
@@ -74,6 +77,8 @@ QtObject {
         _srvCount = 0
 
         _sampleStreams(sec)
+
+        sampled = true
 
         // still consumed by the plot tab as numeric fields
         client.handleMessage({
@@ -135,6 +140,7 @@ QtObject {
         _lastMsgs = {}
         _lastBytes = {}
         rxUdpKbps = 0; txKbps = 0; txUdpKbps = 0; telemetryHz = 0; droppedHz = 0
+        sampled = false
         streams.clear()
     }
 

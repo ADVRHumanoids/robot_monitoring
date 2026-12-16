@@ -13,9 +13,14 @@ Browser / native GUI
    robot container              perception container
    mock@robot                   mock@perception
    ├─ robot (ROS 2 mock core)    ├─ sensors (ROS diagnostics)
-   └─ logger                    └─ planner
+   ├─ logger                    └─ planner
+   └─ teleop (stopped)
         └────────── ROS 2 DDS ─────────┘
 ```
+
+`teleop` and `planner` share the `base_motion` resource, so only one of them
+can run at a time. `planner` runs from the start, so `teleop` starts out
+blocked.
 
 ## Start and verify
 
@@ -88,6 +93,8 @@ mock/mockctl status
 mock/mockctl process logger stop
 mock/mockctl process logger start
 mock/mockctl process self_check start  # finite process, exits successfully
+mock/mockctl process teleop start      # refused while planner holds base_motion
+mock/mockctl process planner stop      # frees base_motion: teleop can start
 mock/mockctl fault on                 # robot fault; freezes simulated movement
 mock/mockctl fault off
 mock/mockctl fault on --perception    # perception diagnostic error

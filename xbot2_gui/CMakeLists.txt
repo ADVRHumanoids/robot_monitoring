@@ -50,7 +50,7 @@ endif()
 qt_standard_project_setup(REQUIRES 6.10)
 
 ## ui main
-qt_add_executable(xbot2_gui main.cpp)
+qt_add_executable(xbot2_gui main.cpp testdriver.h testdriver.cpp)
 
 set_property(TARGET xbot2_gui APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android)
 

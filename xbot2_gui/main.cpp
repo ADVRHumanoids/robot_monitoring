@@ -10,6 +10,7 @@
 #include <QCryptographicHash>
 
 #include "RobotModel/robot_model.h"
+#include "testdriver.h"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/val.h>
@@ -192,7 +193,9 @@ int main(int argc, char *argv[])
     parser.addVersionOption();
 
     parser.addOptions({
-                       {{"p", "port"}, "Server port", "port"}
+                       {{"p", "port"}, "Server port", "port"},
+                       // automated GUI tests, see testdriver.h
+                       {"test", "Run a GUI test script and exit", "script.qml"}
     });
 
     parser.process(app);
@@ -249,6 +252,14 @@ int main(int argc, char *argv[])
             QCoreApplication::exit(-1);
     }, Qt::QueuedConnection);
     engine.load(url);
+
+    // automated GUI test
+    if(parser.isSet("test") && !engine.rootObjects().isEmpty())
+    {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        auto *driver = new TestDriver(&engine, parser.value("test"), &app);
+        driver->start(window);
+    }
 
     // run event loop
     return app.exec();

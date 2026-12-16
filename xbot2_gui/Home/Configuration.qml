@@ -55,6 +55,7 @@ ColumnLayout {
             text: MaterialSymbolNames.close
             font.family: syms.font.family
             font.pixelSize: 20
+            objectName: 'closeSettings'
             Accessible.name: 'Close settings'
             onClicked: root.closed()
         }

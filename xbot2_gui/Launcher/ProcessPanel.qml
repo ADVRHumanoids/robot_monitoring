@@ -58,6 +58,11 @@ Item {
     //
     id: root
 
+    // narrowest a row gets before the list drops a column; plugin rows
+    // carry a CPU bar and need more
+    property int minRowWidth: 280
+    property int minPluginRowWidth: 420
+
     // start options chosen per process; outlive the rows
     property var _optionValues: ({})
 
@@ -153,6 +158,7 @@ Item {
         ProcessRow {
             // the name: data is looked up, so that updates do not recreate rows
             required property string modelData
+            Layout.alignment: Qt.AlignTop
             proc: root.system?.processes[modelData] ?? ({name: modelData, status: '', machine: '',
                                                           category: '', cmd: '', options: {}})
             Layout.fillWidth: true
@@ -184,6 +190,7 @@ Item {
         id: pluginDelegate
         PluginRow {
             required property string modelData
+            Layout.alignment: Qt.AlignTop
             plugin: root.system?.plugins[modelData] ?? ({name: modelData, state: '', cpu: -1, period: 0})
             Layout.fillWidth: true
             expanded: root.expandedPlugin === modelData
@@ -268,6 +275,8 @@ Item {
         property string names
         property alias delegate: repeater.delegate
         property string note
+        // narrowest a row gets before the section drops a column
+        property int minRowWidth: root.minRowWidth
         visible: repeater.count > 0
         collapsible: true
         summary: repeater.count
@@ -283,9 +292,26 @@ Item {
             Layout.fillWidth: true
         }
 
-        Repeater {
-            id: repeater
-            model: section.names === '' ? [] : section.names.split('\n')
+        // as many columns as fit: rows are compact, the pane is often wide
+        GridLayout {
+            id: grid
+            Layout.fillWidth: true
+            columns: Math.max(1, Math.floor((width + columnSpacing) / (section.minRowWidth + columnSpacing)))
+            columnSpacing: 8
+            rowSpacing: 6
+            uniformCellWidths: true
+
+            Repeater {
+                id: repeater
+                model: section.names === '' ? [] : section.names.split('\n')
+            }
+
+            // empty cells complete the first line, so a section with fewer
+            // rows than columns keeps rows one column wide
+            Repeater {
+                model: Math.max(0, grid.columns - repeater.count)
+                Item { Layout.fillWidth: true }
+            }
         }
     }
 
@@ -483,18 +509,21 @@ Item {
                         Section {
                             title: 'Failed'
                             titleColor: CommonProperties.colors.statusErr
+                            minRowWidth: root.minPluginRowWidth
                             names: root._names(root._pluginRows(['Aborted', 'InitFailed']))
                             delegate: pluginDelegate
                         }
 
                         Section {
                             title: 'Running'
+                            minRowWidth: root.minPluginRowWidth
                             names: root._names(root._pluginRows(['Running', 'Starting', 'Stopping']))
                             delegate: pluginDelegate
                         }
 
                         Section {
                             title: 'Stopped'
+                            minRowWidth: root.minPluginRowWidth
                             names: root._names(root._pluginRows(['Stopped', 'Initialized', '']))
                             delegate: pluginDelegate
                         }

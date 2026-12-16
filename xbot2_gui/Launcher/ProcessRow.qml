@@ -103,6 +103,10 @@ OutlinedCard {
                         font.pixelSize: 12
                         color: root.proc.status === 'Killed' ? CommonProperties.colors.statusErr
                                                              : CommonProperties.colors.secondaryText
+                        // a failure's exit code and time must show in a half-width
+                        // row: two lines; the rest elides (the details have it)
+                        wrapMode: root.proc.status === 'Killed' ? Text.Wrap : Text.NoWrap
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }

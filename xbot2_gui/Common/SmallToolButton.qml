@@ -14,6 +14,8 @@ ToolButton {
     property string glyph: ''
     property color glyphColor: 'transparent'
     property int glyphSize: 20
+    // the filled style of the symbol, for small shapes such as play and stop
+    property bool glyphFilled: false
     property string tip: ''
 
     //
@@ -37,9 +39,14 @@ ToolButton {
 
     onGlyphChanged: _applyGlyph()
     onGlyphColorChanged: _applyGlyph()
+    onGlyphFilledChanged: _applyGlyph()
+    // the symbol fonts load asynchronously
+    readonly property string _symbolFamily: syms.font.family
+    on_SymbolFamilyChanged: _applyGlyph()
     Component.onCompleted: _applyGlyph()
 
     MaterialSymbols {
         id: syms
+        filled: root.glyphFilled
     }
 }

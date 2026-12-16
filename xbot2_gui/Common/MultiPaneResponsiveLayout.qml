@@ -27,6 +27,11 @@ Item {
 
     default property alias items: container.data
 
+    // on a narrow screen, switch to the pane at index (wide screens show all)
+    function showPane(index) {
+        if(!layout.expanded) nav.currentIndex = index
+    }
+
     property list<Item> columnItems
 
     Item {

@@ -60,7 +60,7 @@ Control {
             textFormat: TextEdit.RichText
             text: txt
             visible: level >= root.verbosity
-            color: levelToColor[level]
+            color: levelToColor[level] ?? palette.text
             property list<color> levelToColor: [palette.text, CommonProperties.colors.warn, CommonProperties.colors.err]
             rightPadding: 50
 

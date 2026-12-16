@@ -8,44 +8,22 @@ import Font
 
 import "Launcher.js" as Logic
 
+// The Process tab: processes and plugins on the left, their output on the
+// right (on a phone, two views). State comes from client.system.
 MultiPaneResponsiveLayout {
-
-    id: root
 
     property ClientEndpoint client
 
-    property int numErrors: 0
+    // process name -> true when its output is muted
+    property var processMutedState: ({})
 
-    property var processMutedState: Object()
-
-    property var categoryToProcessModel: Object()
-
-    property var processStatusMap: Object()
-
-    property var processInfoMap: Object()
-
-    // time (ms) of the last status received, per process
-    property var processStatusTime: Object()
-
-    // drop the status of the processes not updated recently, to avoid showing stale data;
-    // each process expires on its own, so one slow update does not reset the others
-    Timer {
-        id: processStatusTimer
-        interval: 1000
-        repeat: true
-        running: true
-        onTriggered: {
-            let now = Date.now()
-            let changed = false
-            for (let name in processStatusMap) {
-                if (now - (processStatusTime[name] ?? 0) > 5000) {
-                    delete processStatusMap[name]
-                    changed = true
-                }
-            }
-            if (changed) processStatusMapChanged()
-        }
+    // open a process or plugin (from Home's Problems or a notification)
+    function reveal(name) {
+        panel.reveal(name)
     }
+
+    //
+    id: root
 
     Drawer {
         id: customProcPopup
@@ -64,339 +42,64 @@ MultiPaneResponsiveLayout {
         CustoCommand {
             id: custoCommand
             anchors.fill: parent
+            availableMachines: [...new Set(Object.values(root.client.system.processes).map(p => p.machine))]
+            availableContainers: [...new Set(Object.values(root.client.system.processes).map(p => p.docker))]
             onAddCustomProcess: function(name, machine, container, cmd, visible, edit, prevName) {
                 Logic.addCustomProcess(name, machine, container, cmd, visible, edit, prevName)
                 customProcPopup.close()
             }
             onCloseRequest: customProcPopup.close()
-
         }
     }
 
-
-    ScrollView {
+    ProcessPanel {
 
         property string iconText: 'Launcher'
         property string iconChar: MaterialSymbolNames.launcher
 
-        id: leftScroll
+        id: panel
+        objectName: 'processPanel'
 
-        contentHeight: leftColumn.height
-        contentWidth: availableWidth
+        system: root.client.system
+        robotConnected: root.client.robotConnected
+        mutedProcesses: root.processMutedState
+        showConsoleButton: !layout.expanded
 
-        Column {
-
-            id: leftColumn
-            width: leftScroll.contentWidth
-            spacing: 4
-
-            // columns: root.layoutHelper.compact ? 1 : 2
-
-            SectionHeader {
-
-                visible: CommonProperties.config.showLauncherDashboard
-
-                width: parent.width
-
-                iconText: dashboard.visible ? '\uf077' : '\uf078'
-
-                Button {
-                    text: 'Refresh'
-                    onClicked: {
-                        dashboard.refresh()
-                    }
-                }
-
-                text: 'Operation mode'
-
-                onClicked: {
-                    dashboard.visible = !dashboard.visible
-                    // leftGrid.computeLayout()
-                }
-
-            }
+        // the operation mode, when enabled in the GUI settings
+        headerItem: CollapsibleSection {
+            visible: CommonProperties.config.showLauncherDashboard
+            title: 'Operation mode'
+            collapsible: true
+            Layout.fillWidth: true
+            Layout.margins: 4
+            Layout.bottomMargin: 8
 
             Dashboard {
                 id: dashboard
                 client: root.client
-                width: parent.width
-                visible: CommonProperties.config.showLauncherDashboard
-                enabled: visible
-            }
-
-            Item {
-
-                // spacer
-                width: parent.width
-
-                height: 16
-                visible: dashboard.visible
-            }
-
-            SectionHeader {
-
-                id: procSectionHeader
-
-                property bool procVisible: true
-
-                width: parent.width
-
-                text: 'Process launcher'
-
-
-
-                // CheckBox {
-                //     id: showAllChk
-                //     text: 'Show All'
-                //     checked: false
-                // }
-
-                SmallToolButton {
-
-                    id: collapseAllBtn
-
-                    property bool collapseOnClick: true
-
-                    text: MaterialSymbolNames.collapseAll
-                    font.family: 'Material Symbols Outlined'
-                    font.variableAxes: {'opsz': 48}
-                    font.pixelSize: 16
-
-                    visible: Object.keys(categoryToProcessModel).length > 1
-                }
-
-                SmallToolButton {
-                    id: addCustomProcChk
-                    text: MaterialSymbolNames.add
-                    font.family: 'Material Symbols Outlined'
-                    font.variableAxes: {'opsz': 48}
-                    font.pixelSize: 16
-                    checkable: false
-                    onClicked: {custoCommand._editMode = false; customProcPopup.open()}
-                }
-
-                SmallToolButton {
-                    id: showAllChk
-                    text: MaterialSymbolNames.visibility
-                    font.family: 'Material Symbols Outlined'
-                    font.variableAxes: {'opsz': 48}
-                    font.pixelSize: 16
-                    checkable: true
-                }
-
-                SmallToolButton {
-                    text: MaterialSymbolNames.refresh
-                    font.family: 'Material Symbols Outlined'
-                    font.variableAxes: {'opsz': 48}
-                    font.pixelSize: 16
-                    onClicked: Logic.requestProcessUpdate()
-                }
-
-                onClicked: {
-                    procVisible = !procVisible
-                }
-
-                iconText: procVisible ? '\uf077' : '\uf078'
-
-            }
-
-            Label {
-                width: parent.width
-                text: 'No process found'
-                enabled: false
-                font.pixelSize: CommonProperties.font.h2
-                horizontalAlignment: Qt.AlignHCenter
-                visible: processMainRepeater.count === 0 && procSectionHeader.procVisible
-            }
-
-            Repeater {
-
-                id: processMainRepeater
-
-                // model is the list of categories
-
-                Column {
-
-                    required property string modelData
-
-                    visible: procSectionHeader.procVisible
-
-                    width: parent.width
-
-                    Connections {
-                        target: showAllChk
-                        function onCheckedChanged() {
-                            Qt.callLater(processLayout.computeLayout)
-                        }
-                    }
-
-                    Connections {
-                        target: collapseAllBtn
-                        function onClicked() {
-                            if(collapseAllBtn.collapseOnClick) {
-                                processLayout.visible = false
-                            }
-                            else {
-                                processLayout.visible = true
-                            }
-                        }
-                    }
-
-                    SectionHeader {
-
-                        pixelSize: CommonProperties.font.h4
-
-                        visible: Object.keys(categoryToProcessModel).length > 1
-
-                        width: parent.width
-
-                        text: parent.modelData
-
-                        onClicked: {
-                            processLayout.visible = !processLayout.visible
-                        }
-
-                        iconText: processLayout.visible ? '\uf077' : '\uf078'
-
-                        showBorderIfCompact: false
-
-                    }
-
-
-                    MultiColumnLayout1 {
-
-                        id: processLayout
-
-                        width: parent.width
-                        columns: Math.ceil(width / 450.0)
-
-                        Repeater {
-
-                            id: processRepeater
-                            model: root.categoryToProcessModel[modelData]
-
-                            ProcessCard {
-
-                                visible: (showAllChk.checked || modelData.visible) && procSectionHeader.procVisible
-                                muted: !modelData.visible
-
-                                processName: modelData.name
-                                processState: processStatusMap[processName] ?? 'unknown'
-                                processConfig: modelData.cmdline
-                                processInfo: root.processInfoMap[processName] ?? {}
-
-                                objectName: `pcard_${processName}`
-
-                                onStart: Logic.processCmd(processName, 'start', processOptions)
-                                onStop: Logic.processCmd(processName, 'stop', {})
-                                onKill: Logic.processCmd(processName, 'kill', {})
-                                onDeleteRequest: Logic.deleteCustomProcess(processName)
-
-                                onMutedChanged: root.processMutedState[processName] = muted
-
-                                onProcEditRequest: {
-                                    custoCommand.setEditMode(processInfo)
-                                    customProcPopup.open()
-                                }
-                            }
-
-                        }
-
-                    }
-
-                }
-
-            }
-
-            Item {
-
-                // spacer
-                width: parent.width
-
-                height: 16
-                visible: processMainRepeater.visible
-            }
-
-            SectionHeader {
-
-                width: parent.width
-
-                text: 'Plugin launcher'
-
-                SmallToolButton {
-                    text: MaterialSymbolNames.refresh
-                    font.family: 'Material Symbols Outlined'
-                    font.variableAxes: {'opsz': 48}
-                    font.pixelSize: 16
-                    onClicked: Logic.requestPluginUpdate(pluginRepeater)
-                }
-
-                onClicked: {
-                    pluginStack.visible = !pluginStack.visible
-                    // leftGrid.computeLayout()
-                }
-
-                iconText: pluginStack.visible ? '\uf077' : '\uf078'
-            }
-
-            StackLayout {
-
-                id: pluginStack
-                width: parent.width
-
-                Control {
-
-                    Layout.fillWidth: true
-
-                    contentItem: ColumnLayout {
-
-                        BusyIndicator {
-                            running: !client.robotConnected
-                            Layout.alignment: Qt.AlignHCenter
-                        }
-
-                        Label {
-                            text: 'Robot not connected'
-                            visible: !client.robotConnected
-                            horizontalAlignment: Qt.AlignHCenter
-                            Layout.alignment: Qt.AlignHCenter
-                            font.pixelSize: CommonProperties.font.h4
-                        }
-
-                    }
-                }
-
-                MultiColumnLayout1 {
-
-                    id: pluginLayout
-
-                    enabled: client.robotConnected
-
-                    Layout.fillWidth: true
-
-                    columns: Math.ceil(width / 400.0)
-
-                    Repeater {
-
-                        id: pluginRepeater
-
-                        PluginCard {
-                            pluginName: modelData
-                            onStart: Logic.pluginCmd(pluginName, 'start')
-                            onStop: Logic.pluginCmd(pluginName, 'stop')
-                            onAbort: Logic.pluginCmd(pluginName, 'abort')
-                        }
-
-                    }
-
-                }
-
+                enabled: CommonProperties.config.showLauncherDashboard
+                Layout.fillWidth: true
             }
         }
+
+        onProcessCommand: (name, command, options) => Logic.processCmd(name, command, options)
+        onPluginCommand: (name, command) => Logic.pluginCmd(name, command)
+        onMuteToggled: name => {
+            let next = Object.assign({}, root.processMutedState)
+            next[name] = !next[name]
+            root.processMutedState = next
+        }
+        onAddProcessRequested: {
+            custoCommand._editMode = false
+            customProcPopup.open()
+        }
+        onEditProcessRequested: info => {
+            custoCommand.setEditMode(info)
+            customProcPopup.open()
+        }
+        onDeleteProcessRequested: name => Logic.deleteCustomProcess(name)
+        onShowInConsole: name => root.showPane(1)
     }
-
-    // end left col
-
 
     LauncherConsoleItem {
 
@@ -411,9 +114,14 @@ MultiPaneResponsiveLayout {
         Layout.preferredWidth: 1
         Layout.preferredHeight: 1
 
+        processNames: root.client.system.processNames()
+        hiddenProcessNames: Object.values(root.client.system.processes).filter(p => !p.visible).map(p => p.name)
     }
 
-    Component.onCompleted: Logic.construct()
+    // client.system loads the process and plugin lists on connection
+    Component.onCompleted: {
+        if(CommonProperties.config.showLauncherDashboard) dashboard.refresh()
+    }
 
     Connections {
 
@@ -422,25 +130,5 @@ MultiPaneResponsiveLayout {
         function onProcessOutputReceived(msg) {
             Logic.onProcessOutputReceived(consoleItem, msg)
         }
-
-        function onPluginStatMessageReceived(msg) {
-            Logic.onPluginMessageReceived(pluginRepeater, msg)
-        }
-
-        function onObjectReceived(msg) {
-            if(msg.type === 'proc_status') {
-                Logic.onProcessStatusReceived(msg)
-            }
-        }
-
-        function onRobotConnectedChanged() {
-            if(client.robotConnected) {
-                Logic.requestPluginUpdate(pluginRepeater, true)
-            }
-            else {
-                pluginStack.currentIndex = 0
-            }
-        }
     }
-
 }

@@ -1,82 +1,8 @@
 
 
-function construct() {
-
-    requestProcessUpdate()
-
-    if(client.robotConnected) {
-        requestPluginUpdate(pluginRepeater, true)
-    }
-
-    if(dashboard.visible) {
-        dashboard.refresh()
-    }
-
-}
-
-
+// process list updates after changes to custom processes
 function requestProcessUpdate() {
-
-    // update process cards when available
-    let onProcessListReceived = function (msg) {
-
-        // procRepeater.model = msg
-
-        let availableMachines = []
-
-        let availableContainers = []
-
-        let processNames = []
-
-        let hiddenProcessNames = []
-
-        let categoryNames = []
-
-        categoryToProcessModel = Object()
-
-        for(let item of msg) {
-
-            let category = item.category ?? 'none'
-
-            availableMachines.push(item.machine)
-
-            availableContainers.push(item.docker)
-
-            processNames.push(item.name)
-
-            categoryNames.push(category)
-
-            if(!item.visible) {
-                hiddenProcessNames.push(item.name)
-            }
-
-            categoryToProcessModel[category] = categoryToProcessModel[category] ?? []
-            categoryToProcessModel[category].push(item)
-
-            processStatusMap[item.name] = item.status
-
-            processInfoMap[item.name] = item
-        }
-
-        categoryToProcessModelChanged()
-
-        custoCommand.availableMachines = [... new Set(availableMachines)]
-
-        custoCommand.availableContainers = [... new Set(availableContainers)]
-
-        processMainRepeater.model = [... new Set(categoryNames)]
-
-        consoleItem.hiddenProcessNames = hiddenProcessNames
-
-        consoleItem.processNames = processNames
-
-        console.log(`categoryNames: ${JSON.stringify(categoryNames)}`)
-        console.log(`categoryToProcessModel: ${JSON.stringify(categoryToProcessModel)}`)
-
-
-    }
-
-    client.doRequest('GET', '/process/get_list', '', onProcessListReceived)
+    client.system.refreshProcessList()
 }
 
 function addCustomProcess(name, machine, container, cmd, visible, edit, prevName) {
@@ -153,31 +79,9 @@ function onProcessOutputReceived(consoleItem, msg) {
 
     if(msg.err.length > 0) {
         consoleItem.appendText(msg.name, '<font color="red">' + prefix + msg.err + '</>', muted)
-        root.numErrors += 1
     }
 
 }
-
-function onProcessStatusReceived(msg) {
-
-    // handle status
-    processStatusMap[msg.name] = msg.status
-    processStatusTime[msg.name] = Date.now()
-    processStatusMapChanged()
-}
-
-
-function requestPluginUpdate(pluginRepeater, quiet = false) {
-    // create plugin cards when available
-    let onPluginListReceived = function (msg) {
-        // SharedData.pluginNames = msg.plugins
-        pluginRepeater.model = msg.plugins
-        pluginStack.currentIndex = 1
-    }
-
-    client.doRequest('GET', '/plugin/get_list', '', onPluginListReceived, quiet)
-}
-
 
 function pluginCmd(name, cmd) {
 
@@ -185,18 +89,4 @@ function pluginCmd(name, cmd) {
                      '/plugin/' + name + '/command/' + cmd,
                      '',
                      function(msg){console.log(JSON.stringify(msg))})
-}
-
-
-function onPluginMessageReceived(pluginRepeater, msg) {
-    for(let i = 0; i < pluginRepeater.count; i++) {
-        let singlePlugin = pluginRepeater.itemAt(i)
-        let pluginMsg = msg[singlePlugin.pluginName]
-        singlePlugin.pluginPeriod = pluginMsg.expected_period
-        singlePlugin.pluginCpuTime = pluginMsg.run_time
-        if(singlePlugin.pluginState !== pluginMsg.state) {
-            root.numErrors += 1
-        }
-        singlePlugin.pluginState = pluginMsg.state
-    }
 }

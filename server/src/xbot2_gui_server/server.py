@@ -15,6 +15,7 @@ import psutil
 import logging
 import time
 import socket
+import collections
 import struct
 import zlib
 import ssl 
@@ -120,12 +121,20 @@ class Xbot2WebServer(ServerBase):
         self.udp_zlib_clients = set()
         self.udp_msg_seq = 0
 
+        # notifications sent with log(), kept so that clients connecting later
+        # (or reconnecting) can fetch what they missed; seq restarts with the
+        # server, server_id tells clients which run a seq belongs to
+        self.notifications = collections.deque(maxlen=200)
+        self.notification_seq = 0
+        self.server_id = f'{socket.gethostname()}-{os.getpid()}-{int(time.time())}'
+
         # add routes
         routes = [
             ('GET', '/', self.root_handler, 'root'),
             ('GET', '/ws', self.websocket_handler, 'websocket'),
             ('GET', '/udp', self.udp_handler, 'udp'),
             ('GET', '/version', self.version_handler, 'version'),
+            ('GET', '/notifications', self.notifications_handler, 'notifications'),
             ('POST', '/restart', self.restart_program, 'restart'),
         ]
 
@@ -206,17 +215,60 @@ class Xbot2WebServer(ServerBase):
         return expired_clients
 
 
-    async def log(self, txt, sev=0):
-        
+    async def log(self, txt, sev=0, source='server', action=None, key=None):
+        """
+        Notify all clients and keep the message for /notifications.
+
+        sev: 0 info, 1 warning, 2 error. source: where it comes from
+        ('server', 'process', 'plugins', ...). action: optional
+        {'page': ..., 'target': ...} the GUI can open. key: messages with the
+        same key are about the same thing, and clients merge repeats.
+        """
+
+        self.notification_seq += 1
+
         msg = {
             'type': 'server_log',
             'txt': txt,
-            'severity': sev
+            'severity': sev,
+            'seq': self.notification_seq,
+            'server_id': self.server_id,
+            'ts': time.time(),
+            'source': source,
         }
+
+        if action is not None:
+            msg['action'] = action
+
+        if key is not None:
+            msg['key'] = key
+
+        self.notifications.append(msg)
 
         print(txt)
 
         await self.ws_send_to_all(json.dumps(msg))
+
+
+    async def notifications_handler(self, req: web.Request):
+        """Kept notifications, oldest first; ?since=<seq> returns newer ones only"""
+
+        try:
+            since = int(req.query.get('since', 0))
+        except ValueError:
+            since = 0
+
+        # a seq from a previous server run means nothing here
+        if req.query.get('server_id', self.server_id) != self.server_id:
+            since = 0
+
+        return web.Response(text=json.dumps({
+            'success': True,
+            'message': 'got notifications',
+            'server_id': self.server_id,
+            'seq': self.notification_seq,
+            'notifications': [n for n in self.notifications if n['seq'] > since]
+        }))
 
     
     async def udp_send_to_all(self, msg: str, clients=None):

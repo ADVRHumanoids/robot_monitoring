@@ -65,6 +65,12 @@ class Launcher:
         # status broadcast rate (Hz), and the latest polled status (process -> status)
         self.rate = 3.333
         self.status_cache = dict()
+
+        # for notifications: raw concert entries (exit status), the last known
+        # status of each process (never 'unknown'), machines not answering
+        self.status_entries = dict()
+        self.reported_status = dict()
+        self.machines_down = set()
         
         # save server 
         self.srv = srv
@@ -107,6 +113,8 @@ class Launcher:
 
     def start_tasks(self):
         self.status_cache = dict()  # processes may have changed
+        self.reported_status = dict()
+        self.machines_down = set()
         self.watch_all_proc_task = self.srv.schedule_task(self.watch_all_processes())
         self.run_task = self.srv.schedule_task(self.run())
 
@@ -274,7 +282,8 @@ class Launcher:
         else:
             res['message'] = f'{cmd} command not supported'
         if not res['success']:
-            await self.srv.log(f'process_command_handler {cmd} failed ({process}): {res["message"]}', sev=2)
+            await self.srv.log(f'{cmd} {process} failed: {res["message"]}', sev=2, source='process',
+                               action={'page': 'Process', 'target': process})
 
         return web.Response(text=json.dumps(res))
     
@@ -360,9 +369,12 @@ class Launcher:
                 errors.error(e)
                 # not the last known status: the requests answer from the cache
                 self.status_cache.update({p: 'unknown' for p in names})
+                await self.report_machine(machine, names, answering=False)
                 continue
 
             self.status_cache.update(status)
+            await self.report_machine(machine, names, answering=True)
+            await self.report_status_changes(status)
 
             for p in names:
 
@@ -469,7 +481,8 @@ class Launcher:
                 pos['first'] = first
                 if failures:
                     self.srv.schedule_task(self.srv.log(
-                        f'process output watch for {process} resumed', sev=0))
+                        f'process output watch for {process} resumed', sev=0, source='process',
+                        key=f'watch:{process}'))
                     failures = 0
                 return f'+{first}'
 
@@ -507,7 +520,8 @@ class Launcher:
                 message = (f'process output watch for {process} ended; restarting' if error is None
                            else f'process output watch for {process} failed: '
                                 f'{error.__class__.__name__} {error}; retrying')
-                await self.srv.log(message, sev=1 if error is None else 2)
+                await self.srv.log(message, sev=1 if error is None else 2, source='process',
+                                   key=f'watch:{process}')
             else:
                 logger.debug(f'process output watch for {process} failed again ({failures}): {error}')
 
@@ -548,6 +562,8 @@ class Launcher:
         for s, sdict in status.items():
             proc_status.update(**sdict)
 
+        self.status_entries.update(proc_status)
+
         ret = {}
 
         # translate to readable names
@@ -555,6 +571,48 @@ class Launcher:
             ret[p] = self.status_from_concert_entry(proc_status.get(p))
 
         return ret
+
+
+    async def report_status_changes(self, status):
+        """Notify clients when a process fails (a status change, not a status)"""
+
+        for p, new in status.items():
+
+            if new == 'unknown':
+                # unreachable is reported per machine; keep the last known status
+                continue
+
+            old = self.reported_status.get(p)
+            self.reported_status[p] = new
+
+            # the first status seen after start is a baseline, not news
+            if old is None or old == new or new != 'Killed':
+                continue
+
+            code = (self.status_entries.get(p) or {}).get('exitstatus')
+            reason = (f'exited with code {code}' if code not in (None, '-', 0, '0')
+                      else 'stopped unexpectedly')
+
+            await self.srv.log(f'{p} {reason}', sev=2, source='process',
+                               action={'page': 'Process', 'target': p},
+                               key=f'process:{p}')
+
+
+    async def report_machine(self, machine, names, answering):
+        """Notify clients when a machine stops or starts answering status polls"""
+
+        if not answering and machine not in self.machines_down:
+            self.machines_down.add(machine)
+            await self.srv.log(f'{machine} not answering: {", ".join(names)} unreachable',
+                               sev=1, source='process',
+                               action={'page': 'Process'},
+                               key=f'machine:{machine}')
+
+        elif answering and machine in self.machines_down:
+            self.machines_down.discard(machine)
+            await self.srv.log(f'{machine} answering again', sev=0, source='process',
+                               action={'page': 'Process'},
+                               key=f'machine:{machine}')
 
 
     @staticmethod

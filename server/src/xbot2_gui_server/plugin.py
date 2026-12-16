@@ -20,6 +20,9 @@ class PluginHandler:
         # config
         self.rate = config.get('rate', 10.0)
 
+        # last state of each plugin, to notify failures once
+        self.reported_state = dict()
+
         # save server object, register our handlers
         self.srv = srv
         self.srv.schedule_task(self.run())
@@ -70,6 +73,25 @@ class PluginHandler:
             'plugins': plugin_list.plugins}))
 
     
+    async def report_state_changes(self, task_stats):
+        """Notify clients when a plugin aborts or fails to initialize"""
+
+        failures = {'Aborted': 'aborted', 'InitFailed': 'failed to initialize'}
+
+        for ts in task_stats:
+
+            old = self.reported_state.get(ts.name)
+            self.reported_state[ts.name] = ts.state
+
+            # the first state seen after start is a baseline, not news
+            if old is None or old == ts.state or ts.state not in failures:
+                continue
+
+            await self.srv.log(f'plugin {ts.name} {failures[ts.state]}', sev=2, source='plugins',
+                               action={'page': 'Process', 'target': ts.name},
+                               key=f'plugin:{ts.name}')
+
+
     async def run(self):
 
         while True:
@@ -86,6 +108,8 @@ class PluginHandler:
             ps_msg['type'] = 'plugin_stats'
             
             # for each plugin, find the corresponding thread to get the expected period
+            await self.report_state_changes(msg.task_stats)
+
             for ts in msg.task_stats:
                 th = next(filter(lambda x: x.name == ts.thread, msg.thread_stats))
                 ps_msg[ts.name] = {

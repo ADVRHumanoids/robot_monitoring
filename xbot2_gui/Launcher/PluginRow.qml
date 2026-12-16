@@ -184,7 +184,6 @@ OutlinedCard {
                 Button {
                     visible: root.active
                     text: 'Abort'
-                    flat: true
                     Material.foreground: CommonProperties.colors.statusErr
                     onClicked: root.abortRequested()
                 }

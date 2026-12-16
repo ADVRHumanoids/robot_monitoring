@@ -237,12 +237,10 @@ Item {
         footer: DialogButtonBox {
             Button {
                 text: 'Cancel'
-                flat: true
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
             Button {
                 text: 'Kill'
-                flat: true
                 Material.foreground: CommonProperties.colors.statusErr
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
@@ -275,12 +273,10 @@ Item {
         footer: DialogButtonBox {
             Button {
                 text: 'Cancel'
-                flat: true
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
             Button {
                 text: 'Start anyway'
-                flat: true
                 Material.foreground: CommonProperties.colors.statusWarn
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
@@ -496,7 +492,6 @@ Item {
                         Button {
                             visible: !root.showHidden && root._hiddenCount > 0
                             text: `Show ${root._hiddenCount} hidden ${root._hiddenCount === 1 ? 'process' : 'processes'}`
-                            flat: true
                             onClicked: root.showHidden = true
                         }
 

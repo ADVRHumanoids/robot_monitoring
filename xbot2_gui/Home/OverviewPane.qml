@@ -86,7 +86,6 @@ ColumnLayout {
 
                 Button {
                     text: 'Disconnect'
-                    flat: true
                     onClicked: client.disconnectFromServer()
                 }
             }
@@ -253,7 +252,6 @@ ColumnLayout {
         headerItems: [
             Button {
                 text: 'Show all'
-                flat: true
                 onClicked: CommonProperties.notifications.panelRequested()
             }
         ]

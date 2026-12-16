@@ -96,7 +96,6 @@ Popup {
 
             Button {
                 text: 'Mark all read'
-                flat: true
                 enabled: root.store.unreadErrors + root.store.unreadWarnings > 0
                 onClicked: root.store.markAllRead()
             }
@@ -251,7 +250,6 @@ Popup {
 
         Button {
             text: 'Clear all'
-            flat: true
             enabled: root.store.entries.count > 0
             onClicked: root.store.clear()
         }

@@ -327,7 +327,6 @@ OutlinedCard {
                 Button {
                     visible: root.blocked
                     text: 'Force start…'
-                    flat: true
                     Material.foreground: CommonProperties.colors.statusWarn
                     onClicked: root.forceStartRequested()
                 }
@@ -340,14 +339,12 @@ OutlinedCard {
 
                 Button {
                     text: root.muted ? 'Unmute' : 'Mute'
-                    flat: true
                     onClicked: root.muteToggled()
                 }
 
                 Button {
                     visible: !!root.proc.is_custom
                     text: 'Edit'
-                    flat: true
                     onClicked: root.editRequested()
                 }
 
@@ -355,14 +352,12 @@ OutlinedCard {
                     visible: !!root.proc.is_custom
                     enabled: !root.active
                     text: 'Delete'
-                    flat: true
                     onClicked: root.deleteRequested()
                 }
 
                 Button {
                     visible: root.active
                     text: 'Kill…'
-                    flat: true
                     Material.foreground: CommonProperties.colors.statusErr
                     onClicked: root.killRequested()
                 }

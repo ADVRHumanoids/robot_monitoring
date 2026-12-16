@@ -190,14 +190,12 @@ ScrollView {
                         Button {
                             visible: !client.isConnected && !client.retryPaused
                             text: 'Stop trying'
-                            flat: true
                             onClicked: client.stopRetrying()
                         }
 
                         Button {
                             visible: root.changingServer
                             text: 'Cancel'
-                            flat: true
                             onClicked: root.cancelRequested()
                         }
                     }

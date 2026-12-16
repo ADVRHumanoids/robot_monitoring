@@ -301,7 +301,6 @@ ColumnLayout {
 
         Button {
             text: 'Restart server…'
-            flat: true
             Material.foreground: CommonProperties.colors.statusErr
             onClicked: restartDialog.open()
         }
@@ -332,12 +331,10 @@ ColumnLayout {
         footer: DialogButtonBox {
             Button {
                 text: 'Cancel'
-                flat: true
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
             Button {
                 text: 'Restart'
-                flat: true
                 Material.foreground: CommonProperties.colors.statusErr
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }

@@ -220,7 +220,6 @@ ColumnLayout {
 
                         Button {
                             text: 'Lock'
-                            flat: true
                             onClicked: CommonProperties.config.adminPwdOk = false
                         }
                     }

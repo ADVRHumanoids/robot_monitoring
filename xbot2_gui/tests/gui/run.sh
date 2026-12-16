@@ -1,5 +1,7 @@
 #!/bin/bash
-# Run the GUI test scripts offscreen against the mock lab (mock/mockctl up).
+# Run the GUI test scripts against the mock lab (mock/mockctl up), on a
+# virtual X display when xvfb-run is installed (screenshots then look like
+# the real app), offscreen otherwise (buttons and dialogs draw flat).
 #
 #   xbot2_gui/tests/gui/run.sh [path/to/xbot2_gui] [test.qml ...]
 #
@@ -32,8 +34,13 @@ for test in "${TESTS[@]}"; do
     [[ "$name" == *disconnected* ]] && port="$DEAD_PORT"
     printf '[client]\nhostname=127.0.0.1\nport=%s\n' "$port" > "$cfg/iit-hhcm/XBot2 UI.conf"
 
-    XDG_CONFIG_HOME="$cfg" QT_QPA_PLATFORM=offscreen \
-        timeout 120 "$BIN" --test "$test" "out:$OUT/$name" "mock:$MOCK_PORT" > "$OUT/$name.log" 2>&1
+    if command -v xvfb-run > /dev/null; then
+        display=(env QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1600x1000x24")
+    else
+        display=(env QT_QPA_PLATFORM=offscreen)
+    fi
+    XDG_CONFIG_HOME="$cfg" timeout 150 "${display[@]}" \
+        "$BIN" --test "$test" "out:$OUT/$name" "mock:$MOCK_PORT" > "$OUT/$name.log" 2>&1
     rc=$?
     rm -rf "$cfg"
 

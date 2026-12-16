@@ -8,7 +8,6 @@ qt_add_qml_module(xbot2_gui_home
     ConnectView.qml
     OverviewPane.qml
     DetailsPane.qml
-    HomeSection.qml
     GuiSettingsButton.qml
     LinkStats.qml
     Configuration.qml

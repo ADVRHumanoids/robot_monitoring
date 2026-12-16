@@ -94,7 +94,7 @@ ColumnLayout {
     }
 
     // robot
-    HomeSection {
+    CollapsibleSection {
 
         title: 'Robot'
         Layout.fillWidth: true
@@ -142,7 +142,7 @@ ColumnLayout {
 
     // what is wrong now (not what happened: that is in the notifications);
     // each row opens the Process tab
-    HomeSection {
+    CollapsibleSection {
 
         id: problems
         readonly property var system: client.system
@@ -236,7 +236,7 @@ ColumnLayout {
     }
 
     // latest warnings and errors; the bell opens all of them
-    HomeSection {
+    CollapsibleSection {
 
         id: latestSection
         readonly property var store: CommonProperties.notifications

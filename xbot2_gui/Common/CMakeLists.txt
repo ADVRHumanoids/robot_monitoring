@@ -45,6 +45,8 @@ qt_add_qml_module(xbot2_gui_common
     QML_FILES OutlinedCard.qml
     QML_FILES NotificationStore.qml
     QML_FILES NotificationsPanel.qml
+    QML_FILES CollapsibleSection.qml
+    QML_FILES Chip.qml
 )
 
 target_link_libraries(xbot2_gui PRIVATE

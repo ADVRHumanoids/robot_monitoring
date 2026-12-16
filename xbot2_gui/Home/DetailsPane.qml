@@ -63,7 +63,7 @@ ColumnLayout {
     }
 
     // link
-    HomeSection {
+    CollapsibleSection {
 
         title: 'Link'
         Layout.fillWidth: true
@@ -109,7 +109,7 @@ ColumnLayout {
     }
 
     // streams
-    HomeSection {
+    CollapsibleSection {
 
         title: 'Streams'
         collapsible: root.compact
@@ -267,7 +267,7 @@ ColumnLayout {
     }
 
     // server
-    HomeSection {
+    CollapsibleSection {
 
         title: 'Server'
         collapsible: root.compact
@@ -318,9 +318,12 @@ ColumnLayout {
         anchors.centerIn: parent
         modal: true
         title: 'Restart the server?'
+        // set widths: sizing the text from the dialog's own size loops
+        readonly property int _width: Math.min(440, (parent?.width ?? 440) - 32)
+        width: _width
 
         Label {
-            width: restartDialog.parent ? Math.min(360, restartDialog.parent.width - 96) : 360
+            width: restartDialog._width - restartDialog.leftPadding - restartDialog.rightPadding
             wrapMode: Text.Wrap
             text: `Every GUI connected to ${client.serverLabel} loses the connection `
                   + 'while the server restarts. This GUI reconnects on its own.'

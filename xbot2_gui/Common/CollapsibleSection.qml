@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Common
 import Font
 
-// A titled block of the Home page. When collapsible, the header toggles the
+// A titled block of a page. When collapsible, the header toggles the
 // content and shows `summary` on the right while collapsed.
 ColumnLayout {
 

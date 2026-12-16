@@ -19,6 +19,11 @@ QtObject {
         // right after connecting the link is not measured yet: unknown, not broken
         T.expect(t, t.find('text~=UDP not working') === null, 'UDP reported broken before measuring')
         T.waitItem(t, 'text=Latest notifications')
+        // start from an empty list: the server's history depends on what ran before
+        const client = t.window().items.home.client
+        T.waitFor(t, () => client._notifFetchedOnce, 5000, 'notification history')
+        store.clear()
+        store.info('Test info message', 'test')
         T.waitItem(t, 'text=No warnings or errors')
 
         // an error from the GUI itself: a wrong admin password, twice
@@ -37,12 +42,12 @@ QtObject {
         T.clickOn(t, 'text=Show all')
         T.waitItem(t, 'text=Mark all read')
         T.waitItem(t, 'text~=ui · ')
-        T.expect(t, t.find('text=Server connected') === null, 'info shown with the default filter')
+        T.expect(t, t.find('text=Test info message') === null, 'info shown with the default filter')
         T.shot(t, 'panel', out)
         T.clickOn(t, 'text=Info')
-        T.waitItem(t, 'text=Server connected')
+        T.waitItem(t, 'text=Test info message')
         T.clickOn(t, 'text=Errors and warnings')
-        T.waitGone(t, 'text=Server connected')
+        T.waitGone(t, 'text=Test info message')
 
         // mark all read clears the badge
         T.clickOn(t, 'text=Mark all read')

@@ -293,7 +293,9 @@ class Launcher:
             res['success'] = await self.kill(process=process, graceful=False)
         else:
             res['message'] = f'{cmd} command not supported'
-        if not res['success']:
+        if res['success']:
+            res['message'] = f'{cmd} {process}: done'
+        else:
             await self.srv.log(f'{cmd} {process} failed: {res["message"]}', sev=2, source='process',
                                action={'page': 'Process', 'target': process})
 

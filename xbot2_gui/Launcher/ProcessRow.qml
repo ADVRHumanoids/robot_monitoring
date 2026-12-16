@@ -156,6 +156,19 @@ OutlinedCard {
                 rowSpacing: 4
                 Layout.fillWidth: true
 
+                Label {
+                    visible: S.sinceText(root.proc) !== ''
+                    text: 'Status'
+                    font.pixelSize: 12
+                }
+                Label {
+                    visible: S.sinceText(root.proc) !== ''
+                    text: S.sinceText(root.proc)
+                    font.pixelSize: 12
+                    color: CommonProperties.colors.secondaryText
+                    Layout.fillWidth: true
+                }
+
                 Label { text: 'Machine'; font.pixelSize: 12 }
                 Label {
                     text: root.proc.machine + (root.proc.docker ? ` (container ${root.proc.docker})` : '')

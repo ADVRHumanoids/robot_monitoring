@@ -95,17 +95,25 @@ function processSubtitle(p) {
     case 'unknown':
         parts.push(`${p.machine} not answering`)
         break
-    case 'Running':
-        parts.push(p.machine)
-        if(at) parts.push(`since ${at}`)
-        break
     case 'Waiting':
     case 'Killing':
         parts.push(processStateText(p.status))
         break
     default:
+        // when it started or stopped is in the details (sinceText)
         parts.push(p.machine)
-        if(at) parts.push(`stopped at ${at}`)
     }
     return parts.join(' · ')
+}
+
+// "Running since 16:39", "Stopped at 16:39"; '' when the time is unknown
+// or already in the subtitle
+function sinceText(p) {
+    const at = timeText(p.since)
+    if(!at) return ''
+    switch(p.status) {
+    case 'Running': return `Running since ${at}`
+    case 'Stopped': return `Stopped at ${at}`
+    default: return ''
+    }
 }

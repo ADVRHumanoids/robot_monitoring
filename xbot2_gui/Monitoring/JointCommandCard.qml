@@ -187,18 +187,25 @@ Card1 {
                 Repeater {
                     id: jointRepeater
                     model: root.ctrlJoints
+                    // as tall as the buttons beside it, its pill drawn inside
+                    // the same insets, so pills and buttons line up in the Flow
                     Label {
                         leftPadding: 10
                         rightPadding: 10
-                        topPadding: 5
-                        bottomPadding: 5
+                        height: selectAllBtn.implicitHeight
+                        verticalAlignment: Text.AlignVCenter
                         text: modelData
                         font.pixelSize: 13
                         color: CommonProperties.colors.accent
-                        background: Rectangle {
-                            color: Qt.rgba(CommonProperties.colors.accent.r, CommonProperties.colors.accent.g,
-                                           CommonProperties.colors.accent.b, 0.18)
-                            radius: 8
+                        background: Item {
+                            Rectangle {
+                                y: selectAllBtn.topInset
+                                width: parent.width
+                                height: parent.height - selectAllBtn.topInset - selectAllBtn.bottomInset
+                                color: Qt.rgba(CommonProperties.colors.accent.r, CommonProperties.colors.accent.g,
+                                               CommonProperties.colors.accent.b, 0.18)
+                                radius: 8
+                            }
                         }
                         MouseArea {
                             anchors.fill: parent

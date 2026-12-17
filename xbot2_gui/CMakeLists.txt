@@ -229,3 +229,33 @@ if(NOT ANDROID AND NOT EMSCRIPTEN)
     endif()
 
 endif()
+
+# Android: after the apk, a copy signed with the local debug key, which
+# `adb install` accepts (the apk itself is unsigned in release builds; CI
+# signs it with the release key). Off when there is no debug keystore.
+if(ANDROID)
+    set(XBOT2_GUI_DEBUG_KEYSTORE "$ENV{HOME}/.android/debug.keystore"
+        CACHE FILEPATH "Keystore for the debug-signed apk")
+    file(GLOB _build_tools LIST_DIRECTORIES true "${ANDROID_SDK_ROOT}/build-tools/*")
+    list(SORT _build_tools COMPARE NATURAL ORDER DESCENDING)
+    list(GET _build_tools 0 _build_tools)  # latest
+    find_program(XBOT2_GUI_ZIPALIGN zipalign HINTS "${_build_tools}" NO_DEFAULT_PATH)
+    find_program(XBOT2_GUI_APKSIGNER apksigner HINTS "${_build_tools}" NO_DEFAULT_PATH)
+
+    if(EXISTS "${XBOT2_GUI_DEBUG_KEYSTORE}" AND XBOT2_GUI_ZIPALIGN AND XBOT2_GUI_APKSIGNER)
+        set(_apk_dir "${CMAKE_CURRENT_BINARY_DIR}/android-build")
+        add_custom_target(xbot2_gui_debugsigned_apk ALL
+            COMMAND "${XBOT2_GUI_ZIPALIGN}" -f -p 4 xbot2_gui.apk xbot2_gui-aligned.apk
+            COMMAND "${XBOT2_GUI_APKSIGNER}" sign --ks "${XBOT2_GUI_DEBUG_KEYSTORE}"
+                    --ks-pass pass:android --ks-key-alias androiddebugkey
+                    --out xbot2_gui-debugsigned.apk xbot2_gui-aligned.apk
+            COMMAND "${CMAKE_COMMAND}" -E rm -f xbot2_gui-aligned.apk
+            WORKING_DIRECTORY "${_apk_dir}"
+            COMMENT "Signing ${_apk_dir}/xbot2_gui-debugsigned.apk with the debug key"
+            VERBATIM)
+        # Qt creates the apk target when it finalizes xbot2_gui
+        add_dependencies(xbot2_gui_debugsigned_apk apk)
+    else()
+        message(STATUS "No debug keystore or build tools: no debug-signed apk")
+    endif()
+endif()

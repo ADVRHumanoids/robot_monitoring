@@ -49,6 +49,9 @@ Item {
 
         id: toolCol
 
+        // above the right pad, which reaches the right edge under it
+        z: 1
+
         anchors {
             right: setupCard.right
             top: setupCard.bottom
@@ -326,8 +329,6 @@ Item {
             right: parent.right
             top: setupCard.bottom
             margins: 16
-            // with the 3D view the pads are narrow: keep the right one clear of the tool panel
-            rightMargin: navViewBtn.checked ? parent.width - toolCol.x + 16 : 16
         }
 
         // a pad takes touches anywhere in its area: with the 3D view, keep the middle

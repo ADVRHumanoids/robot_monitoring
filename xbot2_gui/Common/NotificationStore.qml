@@ -64,11 +64,15 @@ Item {
             _seen[n.uid] = true
         }
 
-        // info stays in the Alerts panel; the console shows it only with --verbose
-        const line = `[${['info', 'warning', 'error'][severity] ?? severity}][${source}] ${text}`
-        if(severity >= 2) console.error(line)
-        else if(severity === 1) console.warn(line)
-        else console.info(line)
+        // info stays in the Alerts panel; the console shows it only with
+        // --verbose. History fetched on connection (n.read) was printed by
+        // the session that saw it happen: not again here.
+        if(!n.read) {
+            const line = `[${['info', 'warning', 'error'][severity] ?? severity}][${source}] ${text}`
+            if(severity >= 2) console.error(line)
+            else if(severity === 1) console.warn(line)
+            else console.info(line)
+        }
 
         // merge with a recent entry about the same thing
         const limit = Math.min(entries.count, 50)

@@ -196,6 +196,17 @@ int main(int argc, char *argv[])
     // before QApplication, so that plugins loaded with it are filtered too
     setupLogging(argc, argv);
 
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    // Qt Multimedia 6.11's PipeWire device monitor sometimes crashes inside
+    // libpipewire while it starts (about 1 start in 40 on an Ubuntu 24.04
+    // desktop): list audio devices through PulseAudio instead, which
+    // PipeWire also serves. QT_AUDIO_BACKEND=pipewire brings it back.
+    if(!qEnvironmentVariableIsSet("QT_AUDIO_BACKEND"))
+    {
+        qputenv("QT_AUDIO_BACKEND", "pulseaudio");
+    }
+#endif
+
     // create appdata global object
     AppData appdata;
 

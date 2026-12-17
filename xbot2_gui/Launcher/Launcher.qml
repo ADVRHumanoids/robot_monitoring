@@ -101,8 +101,6 @@ MultiPaneResponsiveLayout {
             customProcPopup.open()
         }
         onDeleteProcessRequested: name => Logic.deleteCustomProcess(name)
-        // opening a process focuses the console on it
-        onProcessSelected: name => root.consoleSelection = [name]
         onShowInConsole: name => {
             root.consoleSelection = [name]
             root.showPane(1)

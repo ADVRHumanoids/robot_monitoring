@@ -2,8 +2,8 @@ import QtQuick
 
 import "lib.js" as T
 
-// The Process tab console: all processes by default, focused on a process
-// when its row opens, a searchable picker for several, mute, launcher
+// The Process tab console: all processes by default, left as it is when a
+// row opens, focused on a process, a searchable picker for several, mute, launcher
 // messages attributed to their process, clear, and the line cap.
 QtObject {
 
@@ -22,8 +22,13 @@ QtObject {
                   10000, 'output from robot and logger')
         T.expect(t, picker().text.startsWith('All processes'), `picker says "${picker().text}"`)
 
-        // opening a row focuses the console on that process
+        // opening a row leaves the console as it is
         T.clickOn(t, 'text=logger')
+        t.wait(500)
+        T.expect(t, picker().text.startsWith('All processes'), `opening a row changed the console: "${picker().text}"`)
+
+        // focused on one process
+        pane.selectionRequested(['logger'])
         T.waitFor(t, () => picker().text.startsWith('logger'), 2000, 'console focused on logger')
         const lines = t.find('consoleLines')
         T.waitFor(t, () => lines.count > 0, 5000, 'logger lines')

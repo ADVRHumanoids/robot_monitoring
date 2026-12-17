@@ -102,11 +102,17 @@ Item {
         if(follow) Qt.callLater(list.positionViewAtEnd)
     }
 
+    // a process's own color, by its place among the process names, as the
+    // per-process consoles had it: the status shows in the picker and list
+    readonly property list<string> nameColors: [
+        '#82AAFF', '#89DDFF', '#C792EA', '#A6E3A1',
+        '#9CCFD8', '#B4BEFE', '#7DCFFF', '#A1EFD3'
+    ]
+
+    readonly property var _names: root.system ? Object.keys(root.system.processes).sort() : []
+
     function _colorOf(proc) {
-        const status = root.system?.statusOf(proc) ?? ''
-        if(status === '') return CommonProperties.colors.secondaryText
-        return S.processKind(status) === 'off' ? CommonProperties.colors.secondaryText
-                                               : CommonProperties.colors.statusColor(S.processKind(status))
+        return nameColors[(_names.indexOf(proc) + 1) % nameColors.length]
     }
 
     // problems first, then by name
@@ -161,11 +167,28 @@ Item {
                 id: pickerButton
                 objectName: 'consolePicker'
                 flat: true
-                text: (root.selected.length === 0 ? 'All processes'
-                       : root.selected.length === 1 ? root.selected[0]
-                       : `${root.selected.length} processes`) + '  ▾'
+                text: root.selected.length === 0 ? 'All processes'
+                      : root.selected.length === 1 ? root.selected[0]
+                      : `${root.selected.length} processes`
                 Layout.maximumWidth: 220
                 onClicked: picker.open()
+
+                // the arrow from the bundled symbols font: U+25BE is missing
+                // from Android's fonts
+                contentItem: RowLayout {
+                    spacing: 2
+                    Label {
+                        text: pickerButton.text
+                        font: pickerButton.font
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        text: MaterialSymbolNames.expandMore
+                        font.family: MaterialSymbolNames.emptyFont.font.family
+                        font.pixelSize: 20
+                    }
+                }
             }
 
             SmallToolButton {
@@ -198,7 +221,7 @@ Item {
             }
 
             SmallToolButton {
-                glyph: MaterialSymbolNames.deleteSweep
+                glyph: MaterialSymbolNames.clean
                 tip: 'Clear the console'
                 onClicked: root.clear()
             }

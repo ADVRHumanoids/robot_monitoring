@@ -72,7 +72,7 @@ QtObject {
         const capture = (name, command, options) => { if(name === 'test_options') sent = {command, options} }
         panel.processCommand.connect(capture)
         T.clickOn(t, 'text=sim')
-        T.clickOn(t, 'text=mode  ▾')
+        T.clickOn(t, 'text=mode')
         T.clickOn(t, 'text=fast')
         T.waitItem(t, 'text~=mode: fast')
         t.wait(400)  // the menu closes

@@ -44,8 +44,8 @@ Flow {
             readonly property bool isCombo: desc.type === 'combo'
             readonly property var current: root.valueOf(modelData)
 
-            text: isCombo ? (current === 'Default' ? modelData + '  ▾' : `${modelData}: ${current}  ▾`)
-                          : modelData
+            text: isCombo && current !== 'Default' ? `${modelData}: ${current}` : modelData
+            dropDown: isCombo
             checkable: !isCombo
             checked: isCombo ? current !== 'Default' : current
             onClicked: {

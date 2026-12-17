@@ -15,7 +15,7 @@ function setStream (stream_name, video) {
                      function(msg) {
 
                          if(!msg.success) {
-                             console.log('could not enable stream ' + stream_name)
+                             console.warn('could not enable stream ' + stream_name)
                              return;
                          }
 
@@ -46,7 +46,7 @@ function refreshNames(video = undefined, cb = undefined) {
                      function(msg) {
 
                          if(!msg.success) {
-                             console.log('could not fetch stream list')
+                             console.warn('could not fetch stream list')
                              return;
                          }
 

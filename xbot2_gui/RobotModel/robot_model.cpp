@@ -1,3 +1,4 @@
+#include <QDebug>
 #include "robot_model.h"
 
 #include "urdf/model.h"
@@ -142,7 +143,7 @@ QList<QString> RobotModel::Impl::getJointNames()
 
         if(link_name.empty())
         {
-            std::cout << i << ": got empty link name \n";
+            qDebug() << i << ": got empty link name";
             continue;
         }
 
@@ -150,13 +151,13 @@ QList<QString> RobotModel::Impl::getJointNames()
 
         if(!link)
         {
-            std::cout << i << ": got null link \n";
+            qDebug() << i << ": got null link";
             continue;
         }
 
         if(!link->parent_joint)
         {
-            std::cout << i << ": got null parent joint name \n";
+            qDebug() << i << ": got null parent joint name";
             continue;
         }
 

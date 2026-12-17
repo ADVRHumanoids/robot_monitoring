@@ -23,7 +23,7 @@ function enableTask(task_name, callback) {
 
     let req_callback = function(response) {
         if(!response.success) {
-            console.log('error: ' + response.message)
+            console.warn('error: ' + response.message)
         }
         else {
             callback()
@@ -51,7 +51,7 @@ function disableTask(task_name, callback) {
 
     let req_callback = function(response) {
         if(!response.success) {
-            console.log('error: ' + response.message)
+            console.warn('error: ' + response.message)
         }
         else {
             callback()
@@ -75,7 +75,7 @@ function taskIsEnabled(task_name, callback) {
 
     let req_callback = function(response) {
         if(!response.success) {
-            console.log('error: ' + response.message)
+            console.warn('error: ' + response.message)
         }
         else {
             console.log('got response: ' + JSON.stringify(response))

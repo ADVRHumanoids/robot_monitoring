@@ -33,8 +33,29 @@ function waitGone(t, query, timeoutMs = 5000) {
     t.wait(400)
 }
 
+// scroll every Flickable around the item so that the item is in view: what a
+// page holds above it (a connected gamepad, say) can push it off screen
+function scrollIntoView(t, item) {
+    let moved = false
+    for(let p = item.parent; p; p = p.parent) {
+        if(p.contentY === undefined || p.contentItem === undefined) continue
+        const top = item.mapToItem(p.contentItem, 0, 0).y
+        const maxY = Math.max(0, p.contentHeight - p.height)
+        let y = p.contentY
+        if(top < y) y = top
+        else if(top + item.height > y + p.height) y = top + item.height - p.height
+        y = Math.min(Math.max(y, 0), maxY)
+        if(y !== p.contentY) {
+            p.contentY = y
+            moved = true
+        }
+    }
+    if(moved) t.wait(100)
+}
+
 function clickOn(t, query, timeoutMs = 5000) {
     const item = waitItem(t, query, timeoutMs)
+    scrollIntoView(t, item)
     expect(t, t.click(item), `cannot click "${query}"`)
     return item
 }

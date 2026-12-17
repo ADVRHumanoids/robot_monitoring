@@ -121,7 +121,6 @@ Item {
                 // parent: this registry item (a list is not a valid parent: createObject returned null)
                 let obj = gamepadDelegate.createObject(root, {'name': gpname})
                 _gamepads.push(obj)
-                console.log(obj)
                 return obj
             }
             else {
@@ -166,11 +165,9 @@ Item {
 
                 for(let i = 0; i < root._gamepads.length; i++) {
                     let g = root._gamepads[i]
-                    console.log(g)
                     if(g.name !== name) {
                         console.log(`Disabling "${g.name}" ...`)
                         g.enabled = false
-                        console.log('AAAAAAAAAAAa')
                     }
                 }
             }

@@ -64,7 +64,11 @@ Item {
             _seen[n.uid] = true
         }
 
-        console.log(`[${['info', 'warning', 'error'][severity] ?? severity}][${source}] ${text}`)
+        // info stays in the Alerts panel; the console shows it only with --verbose
+        const line = `[${['info', 'warning', 'error'][severity] ?? severity}][${source}] ${text}`
+        if(severity >= 2) console.error(line)
+        else if(severity === 1) console.warn(line)
+        else console.info(line)
 
         // merge with a recent entry about the same thing
         const limit = Math.min(entries.count, 50)

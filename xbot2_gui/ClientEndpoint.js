@@ -167,7 +167,6 @@ function detectObjectFields(obj, save=true, type=undefined) {
         return objNumericFields[obj.type]
     }
 
-    console.log(JSON.stringify(obj))
 
     // detect fields that are numeric (float)
     let fields = Object.keys(obj)
@@ -176,30 +175,24 @@ function detectObjectFields(obj, save=true, type=undefined) {
     for(let i = 0; i < fields.length; i++) {
         let field = fields[i];
         let fieldType = typeof obj[field];
-        console.log(`field = ${field} value = ${obj[field]} type = ${fieldType}`)
         if(obj[field] === null) {
             continue
         }
         if(fieldType === 'number') {
             numericFields.push({src: obj.type ?? type, name: field, type: 'number', length: 1});
-            console.log(`NUMERIC FIELD ${obj.type ?? type}.${field}`)
         }
         else if(fieldType === 'object' &&
                 Array.isArray(obj[field]) &&
                 typeof obj[field][0] === 'number')
         {
             numericFields.push({src: obj.type ?? type, name: field, type: 'array', length: obj[field].length});
-            console.log(`ARRAY FIELD ${obj.type ?? type}.${field}`)
         }
         else if(fieldType === 'object') {
-            console.log(`calling recursively with type=${type ?? obj[type]} (${type} ${obj.type})`)
             let objNumericFields = detectObjectFields(obj[field], false, type ?? obj.type);
             for(let nf of objNumericFields) {
-                console.log(JSON.stringify(nf))
                 // prepend the field name to the numeric field
                 nf.name = `${field}.${nf.name}`;
                 numericFields.push(nf);
-                console.log(`OBJECT FIELD ${nf.src}/${nf.name}`)
             }
         }
     }

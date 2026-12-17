@@ -201,8 +201,8 @@ Control {
             root.vBatt = js.vbatt ?? 0
             root.maxTempMot = Math.max( ...js.motorTemp )
             root.maxTempDri = Math.max( ...js.driverTemp )
-            jnameMaxTempMot = SharedData.jointNames[ js.motorTemp.indexOf(root.maxTempMot) ]
-            jnameMaxTempDri = SharedData.jointNames[ js.driverTemp.indexOf(root.maxTempDri) ]
+            jnameMaxTempMot = SharedData.jointNames[ js.motorTemp.indexOf(root.maxTempMot) ] ?? ''
+            jnameMaxTempDri = SharedData.jointNames[ js.driverTemp.indexOf(root.maxTempDri) ] ?? ''
         }
     }
 

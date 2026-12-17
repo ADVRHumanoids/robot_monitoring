@@ -26,7 +26,7 @@ function start() {
               statusText.text = 'ProcessStarted'
           })
     .catch((error) => {
-               console.log('ERROR starting sanding process')
+               console.warn('ERROR starting sanding process')
            })
 
 

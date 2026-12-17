@@ -118,7 +118,7 @@ Control {
 
         }
         catch(e) {
-            console.log(`Exception during computeLayout: ${e}`)
+            console.warn(`Exception during computeLayout: ${e}`)
             computeLayoutDeferred.start()
         }
         finally {

@@ -8,6 +8,8 @@
 #include <QtQml/qqmlregistration.h>
 #include <QtQuickWidgets/QtQuickWidgets>
 #include <QCryptographicHash>
+#include <QLoggingCategory>
+#include <cstring>
 
 #include "RobotModel/robot_model.h"
 #include "testdriver.h"
@@ -157,8 +159,42 @@ public:
 
 };
 
+// Console output: warnings and errors only, unless --verbose is given or
+// QT_LOGGING_RULES is set. QML console.log is debug and console.info is
+// info, like qDebug and qInfo, so they are hidden too.
+static void setupLogging(int argc, char *argv[])
+{
+    bool verbose = false;
+    for(int i = 1; i < argc; i++)
+    {
+        verbose = verbose || std::strcmp(argv[i], "--verbose") == 0;
+    }
+
+    if(verbose || !qEnvironmentVariableIsEmpty("QT_LOGGING_RULES"))
+    {
+        return;
+    }
+
+    QLoggingCategory::setFilterRules(QStringLiteral("*.debug=false\n*.info=false"));
+
+    // The evdev gamepad plugin warns, in the default category shared with our
+    // own warnings, once per /dev/input device it cannot open: every device
+    // for a normal user. Drop only those lines.
+    static QtMessageHandler qtHandler = nullptr;
+    qtHandler = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
+    {
+        if(type == QtWarningMsg && msg.startsWith(QLatin1String("Device discovery cannot open device")))
+        {
+            return;
+        }
+        qtHandler(type, ctx, msg);
+    });
+}
+
 int main(int argc, char *argv[])
 {
+    // before QApplication, so that plugins loaded with it are filtered too
+    setupLogging(argc, argv);
 
     // create appdata global object
     AppData appdata;
@@ -194,6 +230,8 @@ int main(int argc, char *argv[])
 
     parser.addOptions({
                        {{"p", "port"}, "Server port", "port"},
+                       // read by setupLogging() before the parser exists
+                       {"verbose", "Print debug and info messages, not only warnings and errors"},
                        // automated GUI tests, see testdriver.h
                        {"test", "Run a GUI test script and exit", "script.qml"}
     });

@@ -84,7 +84,7 @@ function timeText(epochSeconds) {
 
 // what a process row says under the name
 function processSubtitle(p) {
-    let parts = [p.category]
+    let parts = []
     const at = timeText(p.since)
     switch(p.status) {
     case 'Killed':

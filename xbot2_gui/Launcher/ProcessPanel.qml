@@ -59,8 +59,9 @@ Item {
     //
     id: root
 
-    // narrowest a row gets before the list drops a column
-    property int minRowWidth: 280
+    // narrowest a row gets before the list drops a column: two columns from
+    // a 1280 px wide window (an 11" tablet), where the list is 528 px wide
+    property int minRowWidth: 250
 
     // start options chosen per process; outlive the rows
     property var _optionValues: ({})

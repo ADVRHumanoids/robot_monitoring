@@ -517,7 +517,9 @@ Item
         id: broadcastUdpTimer
         interval: 1000
         repeat: true
-        running: true
+        // only while connected: discovering after a disconnect registered the
+        // rebound socket again, and telemetry kept arriving
+        running: root.isConnected && !root.forceWebsocket
         onTriggered: {
             root.discoverUdp()
         }

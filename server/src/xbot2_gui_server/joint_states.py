@@ -338,6 +338,9 @@ class JointStateHandler:
             except KeyError:
                 ctrl = 'Position'
             joint_name = req.match_info['joint_name'].split(';')
+            if len(qf) != len(joint_name):
+                # one target per joint: numpy would otherwise broadcast or fail mid-trajectory
+                raise ValueError(f'{len(joint_name)} joints but {len(qf)} targets')
 
             time = ros_handle.now()
             t0 = time

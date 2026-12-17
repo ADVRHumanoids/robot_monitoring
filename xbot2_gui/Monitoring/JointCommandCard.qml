@@ -35,6 +35,55 @@ Card1 {
         jointRemoved()
     }
 
+    // Goals set with the slider for joints no longer selected, kept until
+    // sent, reset or the mode changes: {jointName: value}. Trajectory modes only.
+    property var savedGoals: ({})
+    readonly property var savedNames: Object.keys(savedGoals)
+    readonly property bool trajectoryMode: !continuousPublishMode
+    // the slider was moved (or typed) since the current joints were selected
+    property bool sliderDirty: false
+    property list<string> _activeJoints
+
+    function dropGoal(jName) {
+        const g = Object.assign({}, savedGoals)
+        delete g[jName]
+        savedGoals = g
+        showGoals()
+    }
+
+    function clearGoals() {
+        savedGoals = ({})
+        sliderDirty = false
+    }
+
+    // goals sent by Send: the saved ones, then the selected joints at the slider
+    function goalsToSend() {
+        const g = Object.assign({}, savedGoals)
+        for(const j of ctrlJoints) {
+            if(sliderDirty || !(j in g)) g[j] = slider.value
+        }
+        return g
+    }
+
+    // the command ghost in the 3D view shows every goal
+    function showGoals() {
+        if(!robotCmd || activeCtrl !== 'Position') return
+        const q = [...robotCmd.q]
+        const g = savedGoals
+        for(const j of Object.keys(g)) {
+            const i = robotCmd.jointNames.indexOf(j)
+            if(i >= 0) q[i] = g[j]
+        }
+        if(sliderDirty) {
+            for(const j of ctrlJoints) {
+                const i = robotCmd.jointNames.indexOf(j)
+                if(i >= 0) q[i] = slider.value
+            }
+        }
+        robotCmd.q = q
+        if(Object.keys(g).length > 0 || sliderDirty) cmdChanged()
+    }
+
 
     // private
     id: root
@@ -46,17 +95,43 @@ Card1 {
     configurable: true
 
     onCtrlJointsChanged: {
+        // keep the goal set for the joints just left
+        if(trajectoryMode && sliderDirty && _activeJoints.length > 0) {
+            const g = Object.assign({}, savedGoals)
+            for(const j of _activeJoints) g[j] = slider.value
+            savedGoals = g
+        }
+        _activeJoints = ctrlJoints
+        // a joint with a saved goal brings it back to the slider
+        const back = ctrlJoints.length > 0 && ctrlJoints.every(j => j in savedGoals)
+        const value = back ? savedGoals[ctrlJoints[0]] : null
+        if(back) {
+            const g = Object.assign({}, savedGoals)
+            for(const j of ctrlJoints) delete g[j]
+            savedGoals = g
+        }
+        sliderDirty = back
         Qt.callLater( () => {
-                         slider.value = Logic.currentValue(root.ctrlJoints, root.activeCtrl)
+                         const v = value !== null ? value
+                                 : Logic.currentValue(root.ctrlJoints, root.activeCtrl)
+                         // no joint state yet, or no joint selected: leave the slider
+                         if(v !== undefined && !isNaN(v)) slider.value = v
+                         root.showGoals()
                      })
         root.resetCmd()
+    }
+
+    function modeChanged() {
+        clearGoals()
+        _activeJoints = []
+        ctrlJointsChanged()
     }
 
     toolButtons: [
         ComboBox {
             id: ctrlCombo
             model: Logic.cmdFieldsLong
-            onCurrentIndexChanged: root.ctrlJointsChanged()
+            onCurrentIndexChanged: root.modeChanged()
         }
     ]
 
@@ -113,36 +188,35 @@ Card1 {
                     id: jointRepeater
                     model: root.ctrlJoints
                     Label {
-                        padding: 4
+                        leftPadding: 10
+                        rightPadding: 10
+                        topPadding: 5
+                        bottomPadding: 5
                         text: modelData
-                        font.pixelSize: 10
+                        font.pixelSize: 13
+                        color: CommonProperties.colors.accent
                         background: Rectangle {
-                            color: Qt.rgba(1, 1, 1, 0.1)
-                            radius: 2
+                            color: Qt.rgba(CommonProperties.colors.accent.r, CommonProperties.colors.accent.g,
+                                           CommonProperties.colors.accent.b, 0.18)
+                            radius: 8
                         }
                         MouseArea {
                             anchors.fill: parent
                             onClicked: root.removeJoint(modelData)
                         }
-                        Component.onCompleted: {
-                            selectAllBtn.height = height
-                            clearBtn.height = height
-                        }
                     }
                 }
 
-                ToolButton {
+                Button {
                     id: selectAllBtn
                     text: 'Select all'
-                    highlighted: true
                     visible: jointRepeater.count < SharedData.jointNames.length
                     onClicked: root.ctrlJoints = SharedData.jointNames
                 }
 
-                ToolButton {
+                Button {
                     id: clearBtn
                     text: 'Clear'
-                    highlighted: true
                     visible: jointRepeater.count > 1
                     onClicked: {root.ctrlJoints = []; root.jointRemoved()}
                 }
@@ -164,8 +238,10 @@ Card1 {
                 enabled: root.ctrlJoints.length > 0
                 Layout.fillWidth: true
                 id: slider
+                objectName: 'jogSlider'
 
                 onMoved: {
+                    root.sliderDirty = true
                     if(root.activeCtrl === 'Position') {
                         robotCmd.q = Logic.updateQ(robotCmd.q, root.ctrlJoints)
                         robotCmd.qChanged()
@@ -206,12 +282,78 @@ Card1 {
             TextField {
                 enabled: root.ctrlJoints.length > 0
                 id: sliderLabel
+                objectName: 'jogValue'
                 text: slider.value.toFixed(2)
                 onEditingFinished: {
                     slider.value = parseFloat(text)
+                    root.sliderDirty = true
+                    root.showGoals()
                 }
             }
 
+        }
+
+        // goals kept from joints selected before, sent together with this one
+        ColumnLayout {
+            objectName: 'savedGoals'
+            visible: jointDevice.jointActive && root.trajectoryMode && root.savedNames.length > 0
+            Layout.columnSpan: 2
+            Layout.fillWidth: true
+            spacing: 4
+
+            Label {
+                text: 'Saved goals · kept when you select another joint, sent together'
+                font.pixelSize: 12
+                color: CommonProperties.colors.secondaryText
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+
+            Flow {
+                spacing: 6
+                Layout.fillWidth: true
+                Repeater {
+                    model: root.savedNames
+                    Control {
+                        required property string modelData
+                        objectName: 'savedGoal_' + modelData
+                        leftPadding: 10
+                        rightPadding: 4
+                        topPadding: 2
+                        bottomPadding: 2
+                        background: Rectangle {
+                            color: Qt.rgba(1, 1, 1, 0.08)
+                            radius: 8
+                        }
+                        contentItem: RowLayout {
+                            spacing: 6
+                            Label {
+                                text: modelData
+                                font.pixelSize: 13
+                            }
+                            Label {
+                                text: (root.savedGoals[modelData] ?? 0).toFixed(2)
+                                font.family: 'monospace'
+                                font.pixelSize: 13
+                                color: CommonProperties.colors.accent
+                            }
+                            RoundButton {
+                                text: '\u00d7'
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                padding: 0
+                                topInset: 0
+                                bottomInset: 0
+                                leftInset: 0
+                                rightInset: 0
+                                ToolTip.visible: hovered
+                                ToolTip.text: 'Drop this goal'
+                                onClicked: root.dropGoal(modelData)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Button {
@@ -221,7 +363,11 @@ Card1 {
             enabled: root.ctrlJoints.length > 0
             Layout.columnSpan: 1
             Layout.fillWidth: true
-            text: running ? 'Stop' : 'Send'
+            highlighted: !running
+            readonly property int goalCount: root.trajectoryMode ? Object.keys(root.goalsToSend()).length : root.ctrlJoints.length
+            text: running ? 'Stop'
+                 : root.trajectoryMode && root.savedNames.length > 0 ? `Send ${goalCount} goals · ${trjTimeSpin.value} s`
+                 : 'Send'
             onPressed: {
                 if(root.continuousPublishMode) {
                     velTorTimer.start()
@@ -240,9 +386,10 @@ Card1 {
                 }
                 else {
                     running = true
-                    Logic.sendCommand(root.ctrlJoints,
+                    const goals = root.goalsToSend()
+                    Logic.sendCommand(Object.keys(goals),
                                       root.activeCtrl,
-                                      slider.value,
+                                      Object.values(goals),
                                       trjTimeSpin.value)
                 }
             }
@@ -255,6 +402,8 @@ Card1 {
             Layout.fillWidth: true
             text: 'Reset'
             onReleased: {
+                root.clearGoals()
+                root._activeJoints = []
                 root.ctrlJointsChanged()
             }
         }

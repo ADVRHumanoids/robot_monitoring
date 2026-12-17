@@ -2,15 +2,21 @@
 
 let cmdFieldsLong = ['Position', 'Velocity', 'Effort', 'Stiffness', 'Damping']
 
+// ref: one value for every joint, or one per joint
 function sendCommand(ctrlJoints, cmdField, ref, trjtime) {
 
     let jointNames = ctrlJoints.join(';')
-    let cmd = (Array(ctrlJoints.length).fill(ref)).join(';')
+    let refs = Array.isArray(ref) ? ref : Array(ctrlJoints.length).fill(ref)
+    let cmd = refs.join(';')
 
     client.doRequestAsync('PUT',
                           `/joint_command/goto/${jointNames}?qref=${cmd}&time=${trjtime}&ctrl=${cmdField}`)
     .then((response) => {
               trjCmdBtn.running = false
+              if(response.success !== false) {
+                  // sent: the goals are now the robot's references
+                  root.clearGoals()
+              }
               robotViewer.showRobotCmd = false
           })
     .catch((err) => console.error(err))

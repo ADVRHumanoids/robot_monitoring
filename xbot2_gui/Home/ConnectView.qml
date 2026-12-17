@@ -59,6 +59,7 @@ ScrollView {
     // status shown in the card: 'ok', 'busy', 'err', 'paused'
     readonly property string state_: client.isConnected ? 'ok'
                                      : client.retryPaused ? 'paused'
+                                     : client.restarting ? 'busy'
                                      : client.lastError !== '' ? 'err'
                                      : 'busy'
 
@@ -122,7 +123,8 @@ ScrollView {
 
                             Label {
                                 text: root.state_ === 'ok' ? `Connected to ${client.serverLabel}`
-                                      : root.state_ === 'busy' ? `Connecting to ${root.currentAddress}…`
+                                      : root.state_ === 'busy' ? (client.restarting ? `Restarting ${root.currentAddress}…`
+                                                                                    : `Connecting to ${root.currentAddress}…`)
                                       : 'Not connected'
                                 font.weight: Font.Medium
                                 Layout.fillWidth: true

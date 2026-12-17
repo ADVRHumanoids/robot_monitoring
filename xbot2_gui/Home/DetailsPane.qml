@@ -340,6 +340,6 @@ ColumnLayout {
             }
         }
 
-        onAccepted: client.doRequest('POST', '/restart', '')
+        onAccepted: client.restartServer()
     }
 }

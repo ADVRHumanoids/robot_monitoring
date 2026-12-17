@@ -151,10 +151,24 @@ Item
         root.lastError = ''
         root.retryAttempt = 0
         root.retryPaused = false
+        root.restarting = false
         root.active = true
     }
 
+    // restart the server on purpose: losing the connection until it is back
+    // is expected, not an error (Home shows "Restarting")
+    property bool restarting: false
+
+    function restartServer() {
+        root.restarting = true
+        restartTimeout.restart()
+        CommonProperties.notifications.info('Restarting the server', 'webclient')
+        // the server replaces itself without answering
+        doRequestAsync('POST', '/restart', '', true).catch((err) => {})
+    }
+
     function disconnectFromServer() {
+        root.restarting = false
         root.retryPaused = true
         root.active = false
     }
@@ -298,7 +312,10 @@ Item
 
         onConnected: {
 
-            CommonProperties.notifications.info('Server connected', 'webclient')
+            CommonProperties.notifications.info(root.restarting ? 'Server restarted' : 'Server connected',
+                                                'webclient')
+            root.restarting = false
+            restartTimeout.stop()
 
             root.connected('Server connected')
 
@@ -349,6 +366,7 @@ Item
         }
 
         onErrorOccurred: function(err) {
+            if(root.restarting) return  // the connection the restart closes
             CommonProperties.notifications.error('Error: ' + err, 'webclient')
             root.lastError = String(err)
             root.error(err)
@@ -525,6 +543,18 @@ Item
         }
     }
 
+    // a restart that takes this long is a problem after all
+    Timer {
+        id: restartTimeout
+        interval: 60000
+        onTriggered: {
+            if(!root.restarting) return
+            root.restarting = false
+            CommonProperties.notifications.error('The server did not come back within a minute of the restart',
+                                                 'webclient')
+        }
+    }
+
     Timer {
         id: retryConnect
         interval: 333
@@ -543,6 +573,7 @@ Item
             .catch((err) => {
                    if(root.hostname !== host || root.port !== port) return
                    root.retryAttempt += 1
+                   if(root.restarting) return  // not back yet: expected
                    // keep the socket's reason (e.g. connection refused) when there is one
                    if(err) root.lastError = String(err)
                    else if(root.lastError === '') root.lastError = 'server not answering'

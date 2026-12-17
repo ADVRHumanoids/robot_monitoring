@@ -16,8 +16,8 @@ OutlinedCard {
     property bool expanded: false
     property bool muted: false
     property bool showConsoleButton: false
-    // the start options chosen for it, kept by the list (rows are recreated
-    // when a process moves to another section)
+    // the start options chosen for it, kept by the list (rows are created
+    // again when a filter changes)
     property var optionValues: ({})
     // name -> launcher status, for the dependencies
     property var statusOf: function(name) { return '' }
@@ -175,14 +175,14 @@ OutlinedCard {
         }
 
         // details
-        ColumnLayout {
+        Reveal {
 
-            visible: root.expanded
+            open: root.expanded
             spacing: 12
             Layout.fillWidth: true
-            Layout.leftMargin: 36
-            Layout.rightMargin: 14
-            Layout.bottomMargin: 12
+            leftMargin: 36
+            rightMargin: 14
+            bottomMargin: 12
 
             GridLayout {
                 columns: 2

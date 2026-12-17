@@ -141,14 +141,14 @@ OutlinedCard {
             }
         }
 
-        ColumnLayout {
+        Reveal {
 
-            visible: root.expanded
+            open: root.expanded
             spacing: 12
             Layout.fillWidth: true
-            Layout.leftMargin: 36
-            Layout.rightMargin: 14
-            Layout.bottomMargin: 12
+            leftMargin: 36
+            rightMargin: 14
+            bottomMargin: 12
 
             GridLayout {
                 columns: 2

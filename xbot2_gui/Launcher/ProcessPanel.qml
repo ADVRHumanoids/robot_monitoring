@@ -46,13 +46,13 @@ Item {
             if(system.processes[name].visible === false) showHidden = true
             expandedProcess = name
             processSelected(name)
-            Qt.callLater(scrollTo, procScroll, 'process:' + name)
+            _ensureVisible(procScroll, 'process:' + name, true)
         }
         else if(system.plugins[name] !== undefined) {
             tabs.currentIndex = 1
             pluginFilter.text = ''
             expandedPlugin = name
-            Qt.callLater(scrollTo, pluginScroll, 'plugin:' + name)
+            _ensureVisible(pluginScroll, 'plugin:' + name, true)
         }
     }
 
@@ -97,8 +97,12 @@ Item {
                           .sort((a, b) => a.name.localeCompare(b.name))
     }
 
-    function _names(rows) {
-        return rows.map(r => r.name).join('\n')
+    function _processNames(statuses) {
+        return _processRows(statuses).map(r => r.name)
+    }
+
+    function _pluginNames(states) {
+        return _pluginRows(states).map(r => r.name)
     }
 
     function _toggleProcess(name) {
@@ -114,10 +118,12 @@ Item {
         if(expandedPlugin !== '') _ensureVisible(pluginScroll, 'plugin:' + name)
     }
 
-    // scroll an expanded row's details into view, once they are laid out
-    function _ensureVisible(scroll, objectName) {
+    // scroll an expanded row's details into view, once it has moved and
+    // opened (the list and the details animate); toTop: its top at the top
+    function _ensureVisible(scroll, objectName, toTop = false) {
         ensureVisibleTimer.scroll = scroll
         ensureVisibleTimer.target = objectName
+        ensureVisibleTimer.toTop = toTop
         ensureVisibleTimer.restart()
     }
 
@@ -125,8 +131,13 @@ Item {
         id: ensureVisibleTimer
         property var scroll
         property string target
-        interval: 50
+        property bool toTop: false
+        interval: 260
         onTriggered: {
+            if(toTop) {
+                root.scrollTo(scroll, target)
+                return
+            }
             const item = root._findChild(scroll.contentItem, target)
             if(!item) return
             const flick = scroll.contentItem
@@ -167,10 +178,8 @@ Item {
         ProcessRow {
             // the name: data is looked up, so that updates do not recreate rows
             required property string modelData
-            Layout.alignment: Qt.AlignTop
             proc: root.system?.processes[modelData] ?? ({name: modelData, status: '', machine: '',
                                                           category: '', cmd: '', options: {}})
-            Layout.fillWidth: true
             expanded: root.expandedProcess === modelData
             muted: !!root.mutedProcesses[modelData]
             showConsoleButton: root.showConsoleButton
@@ -206,9 +215,7 @@ Item {
         id: pluginDelegate
         PluginRow {
             required property string modelData
-            Layout.alignment: Qt.AlignTop
             plugin: root.system?.plugins[modelData] ?? ({name: modelData, state: '', cpu: -1, period: 0})
-            Layout.fillWidth: true
             expanded: root.expandedPlugin === modelData
             onToggleRequested: root._togglePlugin(modelData)
             onStartRequested: root.pluginCommand(modelData, 'start')
@@ -317,54 +324,6 @@ Item {
         Accessible.name: tab.badge > 0 ? `${tab.text}, ${tab.badge} failed` : tab.text
     }
 
-    // a list section: title, then rows; hidden when empty
-    component Section: CollapsibleSection {
-        id: section
-        // the row names, one per line: a string changes only when the names
-        // do, so status and stats updates do not recreate the rows
-        property string names
-        property alias delegate: repeater.delegate
-        property string note
-        // narrowest a row gets before the section drops a column
-        property int minRowWidth: root.minRowWidth
-        visible: repeater.count > 0
-        collapsible: true
-        summary: repeater.count
-        Layout.fillWidth: true
-        spacing: 6
-
-        Label {
-            visible: section.note !== ''
-            text: section.note
-            font.pixelSize: 12
-            color: CommonProperties.colors.secondaryText
-            wrapMode: Text.Wrap
-            Layout.fillWidth: true
-        }
-
-        // as many columns as fit: rows are compact, the pane is often wide
-        GridLayout {
-            id: grid
-            Layout.fillWidth: true
-            columns: Math.max(1, Math.floor((width + columnSpacing) / (section.minRowWidth + columnSpacing)))
-            columnSpacing: 8
-            rowSpacing: 6
-            uniformCellWidths: true
-
-            Repeater {
-                id: repeater
-                model: section.names === '' ? [] : section.names.split('\n')
-            }
-
-            // empty cells complete the first line, so a section with fewer
-            // rows than columns keeps rows one column wide
-            Repeater {
-                model: Math.max(0, grid.columns - repeater.count)
-                Item { Layout.fillWidth: true }
-            }
-        }
-    }
-
     ColumnLayout {
 
         anchors.fill: parent
@@ -462,31 +421,23 @@ Item {
                         Layout.bottomMargin: 16
                         spacing: 16
 
-                        Section {
-                            title: 'Killed'
-                            titleColor: CommonProperties.colors.statusErr
-                            names: root._names(root._processRows(['Killed']))
+                        SectionedList {
+                            objectName: 'processList'
+                            Layout.fillWidth: true
+                            minRowWidth: root.minRowWidth
                             delegate: processDelegate
-                        }
-
-                        Section {
-                            title: 'Unreachable'
-                            note: (root.system?.unreachableMachines ?? [])
-                                  .map(m => m.machine).join(', ') + ' not answering'
-                            names: root._names(root._processRows(['unknown', '']))
-                            delegate: processDelegate
-                        }
-
-                        Section {
-                            title: 'Running'
-                            names: root._names(root._processRows(['Running', 'Waiting', 'Killing']))
-                            delegate: processDelegate
-                        }
-
-                        Section {
-                            title: 'Stopped'
-                            names: root._names(root._processRows(['Stopped']))
-                            delegate: processDelegate
+                            sections: [
+                                {key: 'killed', title: 'Killed', titleColor: CommonProperties.colors.statusErr,
+                                 names: root._processNames(['Killed'])},
+                                {key: 'unreachable', title: 'Unreachable',
+                                 note: (root.system?.unreachableMachines ?? [])
+                                       .map(m => m.machine).join(', ') + ' not answering',
+                                 names: root._processNames(['unknown', ''])},
+                                {key: 'running', title: 'Running',
+                                 names: root._processNames(['Running', 'Waiting', 'Killing'])},
+                                {key: 'stopped', title: 'Stopped',
+                                 names: root._processNames(['Stopped'])}
+                            ]
                         }
 
                         Button {
@@ -555,23 +506,19 @@ Item {
                         Layout.bottomMargin: 16
                         spacing: 16
 
-                        Section {
-                            title: 'Failed'
-                            titleColor: CommonProperties.colors.statusErr
-                            names: root._names(root._pluginRows(['Aborted', 'InitFailed']))
+                        SectionedList {
+                            objectName: 'pluginList'
+                            Layout.fillWidth: true
+                            minRowWidth: root.minRowWidth
                             delegate: pluginDelegate
-                        }
-
-                        Section {
-                            title: 'Running'
-                            names: root._names(root._pluginRows(['Running', 'Starting', 'Stopping']))
-                            delegate: pluginDelegate
-                        }
-
-                        Section {
-                            title: 'Stopped'
-                            names: root._names(root._pluginRows(['Stopped', 'Initialized', '']))
-                            delegate: pluginDelegate
+                            sections: [
+                                {key: 'failed', title: 'Failed', titleColor: CommonProperties.colors.statusErr,
+                                 names: root._pluginNames(['Aborted', 'InitFailed'])},
+                                {key: 'running', title: 'Running',
+                                 names: root._pluginNames(['Running', 'Starting', 'Stopping'])},
+                                {key: 'stopped', title: 'Stopped',
+                                 names: root._pluginNames(['Stopped', 'Initialized', ''])}
+                            ]
                         }
 
                         Label {

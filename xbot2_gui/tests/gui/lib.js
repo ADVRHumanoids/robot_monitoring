@@ -53,9 +53,33 @@ function scrollIntoView(t, item) {
     if(moved) t.wait(100)
 }
 
+// wait until the item stops moving (lists and details animate) and its
+// center is not clipped away by a container that is still opening
+function waitSettled(t, item, inView = true, timeoutMs = 2000) {
+    const center = () => item.mapToItem(null, item.width / 2, item.height / 2)
+    const unclipped = () => {
+        for(let p = item.parent; p; p = p.parent) {
+            if(!p.clip) continue
+            const c = item.mapToItem(p, item.width / 2, item.height / 2)
+            if(c.x < 0 || c.y < 0 || c.x > p.width || c.y > p.height) return false
+        }
+        return true
+    }
+    let last = center()
+    waitFor(t, () => {
+        t.wait(60)
+        const now = center()
+        const still = Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5
+        last = now
+        return still && (!inView || unclipped())
+    }, timeoutMs, 'item to settle')
+}
+
 function clickOn(t, query, timeoutMs = 5000) {
     const item = waitItem(t, query, timeoutMs)
+    waitSettled(t, item, false)
     scrollIntoView(t, item)
+    waitSettled(t, item)
     expect(t, t.click(item), `cannot click "${query}"`)
     return item
 }

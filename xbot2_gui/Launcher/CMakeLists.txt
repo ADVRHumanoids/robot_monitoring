@@ -17,6 +17,8 @@ qt_add_qml_module(xbot2_gui_launcher
     QML_FILES ProcessPanel.qml
     QML_FILES StartOptions.qml
     QML_FILES ConsolePane.qml
+    QML_FILES Reveal.qml
+    QML_FILES SectionedList.qml
 )
 
 target_link_libraries(xbot2_gui PRIVATE xbot2_gui_launcherplugin)

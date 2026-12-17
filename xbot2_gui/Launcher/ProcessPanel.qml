@@ -60,8 +60,9 @@ Item {
     id: root
 
     // narrowest a row gets before the list drops a column: two columns from
-    // a 1280 px wide window (an 11" tablet), where the list is 528 px wide
-    property int minRowWidth: 250
+    // a 1160 px wide window, e.g. a Galaxy Tab S8 (2560 px at 340 dpi is
+    // 1205 px, where the list is about 490 px wide)
+    property int minRowWidth: 230
 
     // start options chosen per process; outlive the rows
     property var _optionValues: ({})

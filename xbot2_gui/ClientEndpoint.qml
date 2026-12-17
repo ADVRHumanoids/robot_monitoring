@@ -546,11 +546,11 @@ Item
     // a restart that takes this long is a problem after all
     Timer {
         id: restartTimeout
-        interval: 60000
+        interval: 10000
         onTriggered: {
             if(!root.restarting) return
             root.restarting = false
-            CommonProperties.notifications.error('The server did not come back within a minute of the restart',
+            CommonProperties.notifications.error('The server did not come back within 10 s of the restart',
                                                  'webclient')
         }
     }

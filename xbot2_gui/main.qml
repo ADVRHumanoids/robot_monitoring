@@ -173,14 +173,14 @@ ApplicationWindow {
             show: true
         }
 
-        PageItem {
-            name: "Playground"
-            page: "/qt/qml/TestThings/Playground2.qml"
-            iconText: MaterialSymbolNames.playground
-            iconFont: syms.font.family
-            active: false
-            show: false
-        }
+        // PageItem {
+        //     name: "Playground"
+        //     page: "/qt/qml/TestThings/Playground2.qml"
+        //     iconText: MaterialSymbolNames.playground
+        //     iconFont: syms.font.family
+        //     active: false
+        //     show: false
+        // }
 
         PageItem {
             name: "Plot"

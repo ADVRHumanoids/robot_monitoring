@@ -9,19 +9,44 @@ function handleFault(jName, faultCode) {
 
 let vbattCurrentThreshold = 49.5
 
+// link positions last drawn by the 3D view
+let lastDrawnPos = []
+
+function moved(pos) {
+    let changed = pos.length !== lastDrawnPos.length
+    for(let i = 0; !changed && i < pos.length; i++) {
+        changed = Math.abs(pos[i] - lastDrawnPos[i]) > 1e-4
+    }
+    if(changed) {
+        lastDrawnPos = Array.from(pos)
+    }
+    return changed
+}
+
 function jsCallback(js) {
 
-    if(root.isCurrentPage) {
+    root.lastJointStateMs = Date.now()
+
+    // the 3D model follows every message, so it moves smoothly; bars and
+    // values are refreshed by Monitoring.qml's timer at a lower rate
+    // Skipped while the view is not on screen (phone Telemetry pane) and
+    // while no joint moved: every update makes the whole window redraw.
+    // the Control pane (index 1) is off screen on a phone showing Telemetry
+    const viewerShown = root.isCurrentPage && robotViewer && robotViewer.visible
+                        && (root.currentPane < 0 || root.currentPane === 1)
+    if(!viewerShown) {
+        // not drawn now: the first message once it is visible again redraws it
+        lastDrawnPos = []
+    }
+    else if(moved(js.linkPos)) {
         robotViewer.updateRobotState(js,
                                      robotViewer.robotState,
                                      'linkPos')
-
-        barPlot.setJointStateMessage(js)
-
-        jointState.setJointStateMessage(js)
     }
 
     addJointStatePoint(livePlot, js)
+
+    root.refreshIfDue(false)
 
     for(let aux of Object.keys(js.aux)) {
         barPlot.addAuxType(aux)
@@ -36,14 +61,14 @@ function jsCallback(js) {
         vbattCurrentThreshold = js.vbatt - 0.5
     }
 
-    vbatt = js.vbatt
-    iload = js.ibatt
 }
 
 
 function objCallback(obj) {
 
     if(obj.type === 'joint_device_info') {
+
+        jointDevice.known = true
 
         jointDevice.filterActive = obj.filter_active
 
@@ -100,7 +125,7 @@ function addJointStatePoint(livePlot, msg) {
 
         // is it a joint series?
         if(props.type !== 'joint_state') {
-            return
+            continue
         }
 
         // recompute jIndex if needed

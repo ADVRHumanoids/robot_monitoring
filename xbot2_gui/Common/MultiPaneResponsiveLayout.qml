@@ -34,6 +34,9 @@ Item {
 
     property list<Item> columnItems
 
+    // index of the pane on screen in the narrow layout, -1 when all are shown
+    readonly property int currentPane: layout.expanded ? -1 : swipe.currentIndex
+
     Item {
         id: container
     }

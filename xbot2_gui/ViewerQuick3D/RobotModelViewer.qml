@@ -46,26 +46,29 @@ Rectangle {
 
         padding: 8
 
-        contentItem: GridLayout {
-            columns: 1
-            CheckBox {
+        width: root.width
+
+        // toggles and reset over the scene, as buttons with a background
+        contentItem: RowLayout {
+            spacing: 8
+            Button {
                 id: showAxesChk
-                Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                // Layout.columnSpan: 2
-                text: 'Show axes'
+                text: 'Axes'
+                checkable: true
+                highlighted: checked
             }
-            CheckBox {
+            Button {
                 id: showCmdChk
+                text: 'Command robot'
+                checkable: true
+                highlighted: checked
+            }
+            Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                // Layout.columnSpan: 2
-                text: 'Show command robot'
             }
             Button {
                 text: 'Reset view'
                 onClicked: root.resetView()
-                Layout.fillWidth: true
             }
         }
 

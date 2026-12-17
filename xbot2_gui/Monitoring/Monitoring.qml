@@ -5,11 +5,10 @@ import QtQuick.Layouts
 import Font
 import Common
 import Main
-import Monitoring.BarPlot
-import Monitoring.SingleJointState
 import ViewerQuick3D
 
 import "Monitoring.js" as Logic
+import "/qt/qml/Main/sharedData.js" as SharedData
 
 MultiPaneResponsiveLayout {
 
@@ -20,15 +19,77 @@ MultiPaneResponsiveLayout {
 
     id: root
     property Item livePlot: CommonProperties.globalLivePlot
-    // onBeforeLayoutChange: loader.active = false
-    // onAfterLayoutChange: loader.active = true
     property real vbatt
     property real iload
 
-    // LayoutClassHelper {
-    //     id: layout
-    //     targetWidth: root.width
-    // }
+    // joints, set when the server's /info arrives (never before: see onFinalized)
+    property list<string> jointNames
+
+    // telemetry freshness: bars and values refresh at refreshHz from the
+    // latest message; with no message for staleAfterMs they show '—'
+    property real lastJointStateMs: 0
+    property int staleAfterMs: 1000
+    property int refreshHz: 10
+    property bool stale: true
+
+    // the joint whose values are shown
+    property string currentJoint: jointNames.length > 0 ? jointNames[0] : ''
+
+    function selectJoint(jName) {
+        currentJoint = jName
+    }
+
+    function loadJoints() {
+        if(client.isFinalized) {
+            jointNames = SharedData.jointNames
+            if(jointNames.indexOf(currentJoint) < 0) {
+                currentJoint = jointNames.length > 0 ? jointNames[0] : ''
+            }
+            barPlot.selectedJoints = currentJoint !== '' ? [currentJoint] : []
+        }
+    }
+
+    Component.onCompleted: loadJoints()
+
+    // Bars, values and battery are refreshed from the message handler at most
+    // every 1000/refreshHz ms, so they share the 3D view's frames instead of
+    // adding their own. This timer only notices that messages stopped.
+    property real _lastRefreshMs: 0
+
+    function refreshIfDue(force) {
+        const now = Date.now()
+        if(!isCurrentPage || (!force && now - _lastRefreshMs < 1000 / refreshHz)) {
+            return
+        }
+        _lastRefreshMs = now
+        stale = _isStaleNow()
+        if(stale) {
+            return
+        }
+        const js = SharedData.latestJointState
+        barPlot.refresh(js)
+        jointState.refresh(js)
+        vbatt = js.vbatt
+        iload = js.ibatt
+    }
+
+    Timer {
+        interval: 250
+        repeat: true
+        running: root.isCurrentPage
+        onTriggered: root.stale = root._isStaleNow()
+    }
+
+    function _isStaleNow() {
+        return lastJointStateMs <= 0 || Date.now() - lastJointStateMs > staleAfterMs
+    }
+
+    onIsCurrentPageChanged: {
+        if(isCurrentPage) {
+            // show the current state at once, not after the first tick
+            refreshIfDue(true)
+        }
+    }
 
     Item {
 
@@ -38,148 +99,140 @@ MultiPaneResponsiveLayout {
         id: leftRoot
         width: parent ? parent.width : 0
 
-        Column {
+        readonly property bool narrow: width < 560
 
-            width: parent.width
-            spacing: 16
+        ScrollView {
 
-            // safety, filters, and battery
-            GridLayout {
+            id: scroll
+            anchors.fill: parent
+            contentWidth: availableWidth
 
-                id: jointDeviceGrid
+            ColumnLayout {
 
-                width: parent.width
+                width: scroll.availableWidth
+                spacing: 20
 
-                rows: layout.compact ? -1 : 1
-                columns: layout.compact ? 1 : -1
+                // safety and filter, battery
+                GridLayout {
 
-                rowSpacing: 8
-                columnSpacing: 8
-
-                JointDevice {
-                    id: jointDevice
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    // Layout.preferredHeight: height
-                    bannerHeight: batt.height
-                    collapsed: true
-                    onSetSafetyState: Logic.setSafetyState(ok)
-                    onSetFilterActive: Logic.setFilterActive(ok)
-                    onSetFilterCutoff: Logic.setFilterProfile(profile)
-                }
+                    columns: leftRoot.narrow ? 2 : 3
+                    columnSpacing: 8
+                    rowSpacing: 8
 
-
-                Control {
-                    id: batt
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.alignment: Qt.AlignTop
-
-                    padding: 10
-
-                    background: Rectangle {
-                        color: CommonProperties.colors.cardBackground
-                        radius: CommonProperties.geom.cardRadius
+                    JointDevice {
+                        id: jointDevice
+                        Layout.fillWidth: true
+                        Layout.columnSpan: leftRoot.narrow ? 2 : 1
+                        Layout.preferredWidth: 3
+                        Layout.alignment: Qt.AlignTop
+                        onSetSafetyState: ok => Logic.setSafetyState(ok)
+                        onSetFilterActive: ok => Logic.setFilterActive(ok)
+                        onSetFilterCutoff: profile => Logic.setFilterProfile(profile)
                     }
 
-                    contentItem: RowLayout {
-                        spacing: 16
-                        TextField {
-                            Layout.fillWidth: true
-                            placeholderText: 'vbatt'
-                            text: root.vbatt.toFixed(1) + ' V'
-                            font.pixelSize: CommonProperties.font.h3
-                            readOnly: true
+                    Tile {
+                        objectName: 'batteryTile'
+                        label: 'Battery'
+                        value: !root.stale && root.vbatt > 0 ? `${root.vbatt.toFixed(1)} V` : '–'
+                        sub: 'voltage'
+                    }
+
+                    Tile {
+                        label: 'Load'
+                        value: !root.stale && root.vbatt > 0 ? `${root.iload.toFixed(1)} A` : '–'
+                        sub: 'current'
+                    }
+                }
+
+                Label {
+                    objectName: 'staleNote'
+                    visible: root.stale && root.jointNames.length > 0
+                    text: root.lastJointStateMs > 0
+                          ? `No joint states since ${new Date(root.lastJointStateMs).toLocaleTimeString(Qt.locale(), 'HH:mm:ss')}: values are not shown`
+                          : 'Waiting for joint states'
+                    color: CommonProperties.colors.statusWarn
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+
+                CollapsibleSection {
+
+                    title: 'Joints'
+                    Layout.fillWidth: true
+
+                    headerItems: [
+                        ComboBox {
+                            id: barPlotCombo
+                            model: barPlot.fieldLabels
+                            implicitContentWidthPolicy: ComboBox.WidestText
+                            wheelEnabled: true
+                        },
+                        Label {
+                            readonly property var f: barPlot.currentField
+                            visible: !leftRoot.narrow && f !== null && f.unit !== ''
+                            text: f ? f.unit : ''
+                            font.pixelSize: 12
+                            color: CommonProperties.colors.secondaryText
                         }
-                        TextField {
-                            Layout.fillWidth: true
-                            placeholderText: 'iload'
-                            text: root.iload.toFixed(1) + ' A'
-                            font.pixelSize: CommonProperties.font.h3
-                            readOnly: true
+                    ]
+
+                    JointBars {
+                        id: barPlot
+                        Layout.fillWidth: true
+                        jointNames: root.jointNames
+                        stale: root.stale
+                        currentIndex: barPlotCombo.currentIndex
+                        enableMultipleSelection: jointCommand.enableMultipleSelection
+
+                        onJointClicked: jn => {
+                            root.selectJoint(jn)
+                            jointCommand.selectJoint(jn)
                         }
+
+                        onSelectedJointsChanged: {
+                            jointCommand.ctrlJoints = selectedJoints
+                            if(loader.item) loader.item.selectedJoints = selectedJoints
+                        }
+                    }
+                }
+
+                CollapsibleSection {
+
+                    title: root.currentJoint
+                    Layout.fillWidth: true
+                    visible: root.currentJoint !== ''
+
+                    JointDetails {
+                        id: jointState
+                        Layout.fillWidth: true
+                        jointName: root.currentJoint
+                        jointNames: root.jointNames
+                        stale: root.stale
+                        onPlotAdded: (jName, fieldName) => Logic.addJointStateSeries(livePlot, jName, fieldName)
                     }
                 }
             }
-
-            ScrollView {
-
-                id: scroll1
-
-                width: parent.width
-                height: leftRoot.height - jointDevice.height - parent.spacing - parent.topPadding - parent.bottomPadding
-                contentWidth: availableWidth
-
-                Column {
-
-                    width: scroll1.availableWidth
-                    spacing: 16
-
-                    Card1 {
-
-                        property int columnSize: 2
-                        width: parent.width
-                        name: barPlotCombo.currentText
-                        configurable: false
-
-                        toolButtons: [
-                            ComboBox {
-                                id: barPlotCombo
-                                Layout.fillWidth: true
-                                model: barPlot.fieldNames
-                                wheelEnabled: true
-                            }
-
-                        ]
-
-                        frontItem: BarPlotStack {
-                            id: barPlot
-                            width: parent ? parent.width : 0
-                            currentIndex: barPlotCombo.currentIndex
-
-                            onJointClicked: jointName => {
-                                                jointState.selectJoint(jointName)
-                                                jointCommand.selectJoint(jointName)
-                                            }
-
-                            onSelectedJointsChanged: {
-                                jointCommand.ctrlJoints = selectedJoints
-                                loader.item.selectedJoints = selectedJoints
-                            }
-
-                            enableMultipleSelection: jointCommand.enableMultipleSelection
-                        }
-
-                    }
-
-                    Card1 {
-
-                        property int columnSize: 1
-                        Layout.minimumWidth: implicitWidth
-
-                        width: parent.width
-                        configurable: false
-                        name: 'Joint <i>' + jointState.jointNames[jointState.currentIndex] + '</i>'
-
-                        frontItem: SingleJointState1 {
-                            id: jointState
-                            width: parent ? parent.width : 0
-
-                            onPlotAdded: function(jName, fieldName) {
-                                Logic.addJointStateSeries(livePlot, jName, fieldName)
-                            }
-                        }
-
-                    }
-
-                }
-
-            }
-
         }
-
     }
 
+    component Tile: OutlinedCard {
+        property string label
+        property string value
+        property string sub
+        Layout.fillWidth: true
+        Layout.preferredWidth: 2
+        Layout.alignment: Qt.AlignTop
+        padding: 12
+        topPadding: 10
+        bottomPadding: 10
+        contentItem: ColumnLayout {
+            spacing: 2
+            Label { text: label; font.pixelSize: 12; color: CommonProperties.colors.secondaryText; elide: Text.ElideRight; Layout.fillWidth: true }
+            Label { text: value; font.pixelSize: 20; font.weight: Font.Medium; elide: Text.ElideRight; Layout.fillWidth: true }
+            Label { text: sub; font.pixelSize: 12; color: CommonProperties.colors.secondaryText; elide: Text.ElideRight; Layout.fillWidth: true }
+        }
+    }
 
     ColumnLayout {
 
@@ -187,6 +240,7 @@ MultiPaneResponsiveLayout {
         property string iconChar: MaterialSymbolNames.box3d
 
         anchors.fill: parent
+        spacing: 12
 
         Loader {
 
@@ -205,8 +259,7 @@ MultiPaneResponsiveLayout {
                 color: Qt.transparent
 
                 onJointClicked: function(jointName) {
-                    jointState.selectJoint(jointName)
-
+                    root.selectJoint(jointName)
                 }
 
                 onSelectedJointsChanged: {
@@ -215,9 +268,7 @@ MultiPaneResponsiveLayout {
                 }
 
                 enableMultipleSelection: jointCommand.enableMultipleSelection
-
             }
-
         }
 
         JointCommandCard {
@@ -229,22 +280,17 @@ MultiPaneResponsiveLayout {
             robotCmd: loader.item?.robotCmd ?? null
             onResetCmd: robotViewer?.resetCmd()
             onCmdChanged: if(robotViewer) robotViewer.showRobotCmd = true
-            // enabled: jointDevice.jointActive
-            // ctrlJoints: loader.item.selectedJoints
             onJointRemoved: {
                 barPlot.selectedJoints = ctrlJoints
-                loader.item.selectedJoints = ctrlJoints
+                if(loader.item) loader.item.selectedJoints = ctrlJoints
             }
         }
 
         Gripper {
-
             collapsed: true
             Layout.fillWidth: true
             visible: gripperNames.length > 0
-
         }
-
     }
 
     Connections {
@@ -258,6 +304,9 @@ MultiPaneResponsiveLayout {
         function onObjectReceived(obj) {
             Logic.objCallback(obj)
         }
-    }
 
+        function onFinalized() {
+            root.loadJoints()
+        }
+    }
 }

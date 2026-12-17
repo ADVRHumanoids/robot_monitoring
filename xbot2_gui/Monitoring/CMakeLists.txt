@@ -11,6 +11,8 @@ qt_add_qml_module(xbot2_gui_monitoring
     JointCommand.js
     JointCommandCard.qml
     JointDevice.qml
+    JointBars.qml
+    JointDetails.qml
     Monitoring.js
     Monitoring.qml
     Parameters.qml

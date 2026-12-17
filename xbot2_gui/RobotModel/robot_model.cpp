@@ -26,6 +26,8 @@ public:
 
     QString parentJointName(QString linkName) const;
 
+    QList<QString> movableAncestorJoints(QString linkName) const;
+
 private:
 
     RigidBodyDynamics::Model _model;
@@ -192,6 +194,34 @@ QString RobotModel::Impl::parentJointName(QString linkName) const
     }
 
     return QString::fromStdString(joint->name);
+}
+
+QList<QString> RobotModel::movableAncestorJoints(QString linkName) const
+{
+    return i ? i->movableAncestorJoints(linkName) : QList<QString>{};
+}
+
+QList<QString> RobotModel::Impl::movableAncestorJoints(QString linkName) const
+{
+    QList<QString> ret;
+
+    auto link = _urdf->getLink(linkName.toStdString());
+
+    // bounded by the number of links: a malformed tree cannot loop for ever
+    for(size_t n = 0; link && link->parent_joint && n <= _urdf->link_map.size(); n++)
+    {
+        const auto& joint = link->parent_joint;
+
+        if(joint->type == urdf::REVOLUTE || joint->type == urdf::CONTINUOUS
+           || joint->type == urdf::PRISMATIC)
+        {
+            ret.push_back(QString::fromStdString(joint->name));
+        }
+
+        link = _urdf->getLink(joint->parent_link_name);
+    }
+
+    return ret;
 }
 
 RobotModel::~RobotModel()

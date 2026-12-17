@@ -30,6 +30,17 @@ Node {
 
     property list<string> selectedJoints
 
+    // the joints the GUI knows (joint states): a link selects the closest
+    // movable joint above it that is one of these, and all the links that
+    // select the same joint highlight together; empty: the closest movable
+    property var guiJointNames: []
+
+    function selectableJoint(linkName) {
+        const joints = robotModel.movableAncestorJoints(linkName)
+        if(guiJointNames.length === 0) return joints[0] ?? ''
+        return joints.find(j => guiJointNames.indexOf(j) >= 0) ?? ''
+    }
+
     signal modelChanged()
 
     onQChanged: updateQ(q)
@@ -66,7 +77,7 @@ Node {
 //            name: modelData.linkName
 //            type: modelData.type
             meshUri: modelData.filename
-            parentJointName: robotModel.parentJointName(modelData.linkName)
+            parentJointName: root.selectableJoint(modelData.linkName)
             cylinderLength: modelData.length || 0
             cylinderRadius: modelData.radius || 0
             scale: modelData.scale

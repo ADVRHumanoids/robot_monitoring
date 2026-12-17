@@ -115,16 +115,21 @@ MultiPaneResponsiveLayout {
                 // safety and filter, battery
                 GridLayout {
 
+                    id: safetyRow
+                    // all on one row when the tiles get at least 100 px each
+                    // next to the safety card (e.g. an 11" tablet)
+                    readonly property bool oneRow: width >= jointDevice.implicitWidth + 2 * 100 + 2 * columnSpacing
+
                     Layout.fillWidth: true
-                    columns: leftRoot.narrow ? 2 : 3
+                    columns: oneRow ? 3 : 2
                     columnSpacing: 8
                     rowSpacing: 8
 
                     JointDevice {
                         id: jointDevice
                         Layout.fillWidth: true
-                        Layout.columnSpan: leftRoot.narrow ? 2 : 1
-                        Layout.preferredWidth: 3
+                        Layout.columnSpan: safetyRow.oneRow ? 1 : 2
+                        Layout.preferredWidth: implicitWidth
                         Layout.alignment: Qt.AlignTop
                         onSetSafetyState: ok => Logic.setSafetyState(ok)
                         onSetFilterActive: ok => Logic.setFilterActive(ok)
@@ -133,6 +138,8 @@ MultiPaneResponsiveLayout {
 
                     Tile {
                         objectName: 'batteryTile'
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 100
                         label: 'Battery'
                         value: !root.stale && root.vbatt > 0 ? `${root.vbatt.toFixed(1)} V` : '–'
                         sub: 'voltage'
@@ -140,6 +147,8 @@ MultiPaneResponsiveLayout {
 
                     Tile {
                         label: 'Load'
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 100
                         value: !root.stale && root.vbatt > 0 ? `${root.iload.toFixed(1)} A` : '–'
                         sub: 'current'
                     }
@@ -255,7 +264,9 @@ MultiPaneResponsiveLayout {
 
             sourceComponent: RobotModelViewer {
                 id: robotViewer
+                objectName: 'robotViewer'
                 client: root.client
+                guiJointNames: root.jointNames
                 color: Qt.transparent
 
                 onJointClicked: function(jointName) {

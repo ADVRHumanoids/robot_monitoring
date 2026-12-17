@@ -23,6 +23,10 @@ Rectangle {
     property alias selectedJoints: robotState.selectedJoints
     property bool enableMultipleSelection: false
 
+    // the joints the GUI knows: clicking a link selects the closest of these
+    // above it (RobotModelNode.guiJointNames)
+    property var guiJointNames: []
+
     function updateRobotState(js, robot, fieldName) {
         Logic.updateViewerState(js, robot, fieldName)
     }
@@ -129,6 +133,7 @@ Rectangle {
             RobotModelNode {
                 id: robotState
                 client: root.client
+                guiJointNames: root.guiJointNames
                 eulerRotation.x: -90
                 y: 75
                 opacity: showAxesChk.checked ? 0.9 : 1
@@ -139,6 +144,7 @@ Rectangle {
             RobotModelNode {
                 id: robotCmd
                 client: root.client
+                guiJointNames: root.guiJointNames
                 eulerRotation.x: -90
                 y: 75
                 opacity: 0.5
@@ -181,8 +187,8 @@ Rectangle {
 
                 var result = view3d.pick(mouse.x, mouse.y);
                 var pickedObject = result.objectHit;
-                // pickedObject.isPicked = !pickedObject.isPicked;
-                console.log(pickedObject.parentJointName)
+                // nothing hit, or a link with no joint of the GUI above it
+                if(!pickedObject || !pickedObject.parentJointName) return
                 root.jointClicked(pickedObject.parentJointName)
 
                 if(pickedObject.isSelected) {

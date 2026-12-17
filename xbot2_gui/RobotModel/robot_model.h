@@ -50,6 +50,10 @@ public:
 
     Q_INVOKABLE QString parentJointName(QString linkName) const;
 
+    // the movable joints (revolute, continuous, prismatic) between the link
+    // and the root, the closest first
+    Q_INVOKABLE QList<QString> movableAncestorJoints(QString linkName) const;
+
     ~RobotModel();
 
 signals:

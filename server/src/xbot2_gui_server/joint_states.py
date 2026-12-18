@@ -12,7 +12,7 @@ import numpy as np
 from . import ros_utils
 ros_handle : ros_utils.RosWrapper = ros_utils.ros_handle
 
-from xbot_msgs.msg import JointState, Fault, JointCommand, CustomState
+from xbot_msgs.msg import JointState, JointCommand, CustomState
 from sensor_msgs.msg import JointState as StdJointState
 from std_msgs.msg import Float32, String
 from urdf_parser_py import urdf as urdf_parser
@@ -57,8 +57,7 @@ class JointStateHandler:
         # joint state subscriber
         # high rate, consumed at self.rate: read on demand (js.msg: the latest one taken)
         self.js = ros_handle.create_latest_reader(JointState, 'xbotcore/joint_states', best_effort=True)
-        self.fault_sub = ros_handle.create_subscription(Fault, 'xbotcore/fault', self.on_fault_recv, queue_size=20)
-        self.fault = None
+        # note: joint faults are forwarded by joint_faults.JointFaultHandler
         self.js_seq = 0
 
         # temperatures
@@ -245,15 +244,6 @@ class JointStateHandler:
 
     async def run_loop(self):
 
-        # broadcast fault
-        if self.fault is not None:
-            fault_msg = dict()
-            fault_msg['type'] = 'joint_fault'
-            fault_msg['name'] = self.fault.name
-            fault_msg['fault'] = self.fault.fault
-            self.fault = None
-            await self.srv.ws_send_to_all(json.dumps(fault_msg))
-
         # new joint states since the last loop (none: send nothing)
         msg = self.js.take()
         if msg is None:
@@ -435,8 +425,6 @@ class JointStateHandler:
         return web.json_response(dict(success=res.success, message=res.message))
             
 
-    def on_fault_recv(self, msg):
-        self.fault = msg
 
 
     def js_msg_to_dict(self, msg: JointState):

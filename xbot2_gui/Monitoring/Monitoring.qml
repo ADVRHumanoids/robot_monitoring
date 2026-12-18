@@ -35,6 +35,39 @@ MultiPaneResponsiveLayout {
     // the joint whose values are shown
     property string currentJoint: jointNames.length > 0 ? jointNames[0] : ''
 
+    // joint fault state from the server (joint_fault_state messages and
+    // GET /joint_faults): joint name -> state, see joint_faults.py
+    property var faultStates: ({})
+    // robot time [s] of the latest fault state, and local time it arrived:
+    // durations are computed in robot time (simulation time included)
+    property real faultStamp: NaN
+    property real faultRxMs: 0
+
+    function applyFaultStates(joints, stamp, notify) {
+        const s = Object.assign({}, faultStates)
+        if(notify) {
+            Logic.notifyFaults(s, joints ?? {})
+        }
+        for(const j of Object.keys(joints ?? {})) {
+            s[j] = joints[j]
+        }
+        faultStates = s
+        if(typeof stamp === 'number') {
+            faultStamp = stamp
+            faultRxMs = Date.now()
+        }
+    }
+
+    function loadFaults() {
+        if(!client.isFinalized) {
+            return
+        }
+        // older servers have no such route: no fault state then
+        client.doRequestAsync('GET', '/joint_faults', '', true)
+            .then(res => applyFaultStates(res.joints, res.stamp, false))
+            .catch(() => {})
+    }
+
     function selectJoint(jName) {
         currentJoint = jName
     }
@@ -49,7 +82,10 @@ MultiPaneResponsiveLayout {
         }
     }
 
-    Component.onCompleted: loadJoints()
+    Component.onCompleted: {
+        loadJoints()
+        loadFaults()
+    }
 
     // Bars, values and battery are refreshed from the message handler at most
     // every 1000/refreshHz ms, so they share the 3D view's frames instead of
@@ -191,6 +227,7 @@ MultiPaneResponsiveLayout {
                         Layout.fillWidth: true
                         jointNames: root.jointNames
                         stale: root.stale
+                        faultStates: root.faultStates
                         currentIndex: barPlotCombo.currentIndex
                         enableMultipleSelection: jointCommand.enableMultipleSelection
 
@@ -218,6 +255,9 @@ MultiPaneResponsiveLayout {
                         jointName: root.currentJoint
                         jointNames: root.jointNames
                         stale: root.stale
+                        faultState: root.faultStates[root.currentJoint] ?? null
+                        faultStamp: root.faultStamp
+                        faultRxMs: root.faultRxMs
                         onPlotAdded: (jName, fieldName) => Logic.addJointStateSeries(livePlot, jName, fieldName)
                     }
                 }
@@ -318,6 +358,7 @@ MultiPaneResponsiveLayout {
 
         function onFinalized() {
             root.loadJoints()
+            root.loadFaults()
         }
     }
 }

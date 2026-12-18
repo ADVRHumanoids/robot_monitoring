@@ -3,7 +3,7 @@ import QtQuick
 import "lib.js" as T
 
 // Monitoring with the mock robot: bars for every joint, selecting a joint,
-// and no stale values once joint states stop arriving.
+// the joint fault section, and no stale values once joint states stop arriving.
 QtObject {
 
     function run(t) {
@@ -29,6 +29,11 @@ QtObject {
         T.waitFor(t, () => details.jointName === 'joint_2', 3000, 'joint_2 selected')
         T.waitFor(t, () => pos().text !== '—', 3000, 'joint_2 values')
         T.shot(t, 'monitoring', out)
+
+        // fault state from the server's joint fault diagnostics
+        T.waitFor(t, () => t.find('faultGroup') !== null, 5000, 'fault section')
+        const faultText = t.find('faultStatus').text
+        T.expect(t, faultText === 'No fault reported' || faultText.startsWith('Cleared: '), 'fault status: ' + faultText)
 
         // field picker changes the bars' field
         T.expect(t, t.find('text=Link position') !== null, 'field picker')

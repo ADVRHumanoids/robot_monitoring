@@ -15,6 +15,13 @@ ColumnLayout {
     property list<string> jointNames
     property bool stale: true
 
+    // fault state of this joint from the server (see joint_faults.py), or null;
+    // faultStamp is the robot time [s] of the latest fault state, received at
+    // local time faultRxMs: ages and durations are in robot time
+    property var faultState: null
+    property real faultStamp: NaN
+    property real faultRxMs: 0
+
     signal plotAdded(string jName, string fieldName)
 
     function refresh(js) {
@@ -38,13 +45,48 @@ ColumnLayout {
         }
     }
 
-    function setFaultCode(jName, faultCode) {
-        if(faultCode === '') {
-            return
-        }
-        const f = Object.assign({}, faults)
-        f[jName] = {code: faultCode, at: new Date()}
-        faults = f
+    // local time, ticking once a second while a fault is shown
+    property real nowMs: Date.now()
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.visible && root.faultState !== null && root.faultState.last_report !== ''
+        onTriggered: root.nowMs = Date.now()
+    }
+
+    function robotNow() {
+        return isNaN(faultStamp) ? NaN : faultStamp + (Math.max(nowMs, faultRxMs) - faultRxMs) / 1000
+    }
+
+    function duration(sec) {
+        if(isNaN(sec) || sec < 0) return '—'
+        if(sec < 1) return `${Math.round(sec * 1000)} ms`
+        if(sec < 60) return `${sec.toFixed(1)} s`
+        if(sec < 3600) return `${Math.floor(sec / 60)} min ${Math.floor(sec % 60)} s`
+        return `${Math.floor(sec / 3600)} h ${Math.floor(sec % 3600 / 60)} min`
+    }
+
+    // a fault time [s]: clock time if it is an epoch time, plus its age
+    function faultTime(t) {
+        if(t === null || t === undefined) return '—'
+        const age = robotNow() - t
+        const ago = isNaN(age) ? '' : ` · ${duration(Math.max(0, age))} ago`
+        // simulation time is not an epoch time: age only
+        if(t < 1e9) return isNaN(age) ? `${t.toFixed(3)} s` : duration(Math.max(0, age)) + ' ago'
+        return new Date(t * 1000).toLocaleTimeString(Qt.locale(), 'HH:mm:ss.zzz') + ago
+    }
+
+    // how long the last fault was (or is still) active
+    function faultDuration(f) {
+        if(f.detected_at === null) return '—'
+        return duration((f.active ? robotNow() : (f.cleared_at ?? NaN)) - f.detected_at)
+    }
+
+    function levelColor(level) {
+        return level === 1 ? CommonProperties.colors.statusWarn
+             : level >= 2 ? CommonProperties.colors.statusErr
+             : CommonProperties.colors.statusOk
     }
 
     function text(key, precision) {
@@ -57,7 +99,6 @@ ColumnLayout {
     spacing: 8
 
     property var values: ({})
-    property var faults: ({})
     property list<string> auxFields
 
     readonly property var groups: [
@@ -107,6 +148,28 @@ ColumnLayout {
         onClicked: root.plotAdded(root.jointName, field)
     }
 
+    // a label and its value, across the three columns of a Group
+    component FaultRow: RowLayout {
+        property alias label: flbl.text
+        property alias value: fval.text
+        spacing: 8
+        Layout.fillWidth: true
+        Layout.columnSpan: 3
+        Label {
+            id: flbl
+            font.pixelSize: 13
+            color: CommonProperties.colors.secondaryText
+        }
+        Label {
+            id: fval
+            objectName: 'faultValue_' + flbl.text
+            font.pixelSize: 13
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideLeft
+            Layout.fillWidth: true
+        }
+    }
+
     component Group: Control {
         property string title
         default property alias rows: body.data
@@ -138,6 +201,7 @@ ColumnLayout {
 
     GridLayout {
 
+        id: detailsGrid
         Layout.fillWidth: true
         columns: Math.max(1, Math.min(3, Math.floor((width + columnSpacing) / (190 + columnSpacing))))
         uniformCellWidths: true
@@ -187,21 +251,60 @@ ColumnLayout {
         }
 
         Group {
+            id: faultGroup
+            // the fault state of this joint, null if the server sends none
+            readonly property var f: root.faultState
+            // a fault was reported: its lifecycle is shown
+            readonly property bool hasLast: f !== null && f.last_report !== ''
             title: 'Fault'
+            visible: f !== null
+            objectName: 'faultGroup'
+            Layout.columnSpan: detailsGrid.columns
+
             Label {
-                readonly property var f: root.faults[root.jointName]
-                // values changes on every refresh, so this is re-checked at 10 Hz
-                readonly property bool recent: root.values !== null && f !== undefined && (Date.now() - f.at.getTime()) < 2000 && !root.stale
-                text: f === undefined ? 'No fault reported'
-                      : recent ? f.code
-                      : `Last: ${f.code} at ${f.at.toLocaleTimeString(Qt.locale(), 'HH:mm:ss')}`
-                color: recent ? CommonProperties.colors.statusErr
-                              : f === undefined ? CommonProperties.colors.statusOk
-                              : CommonProperties.colors.secondaryText
+                readonly property var f: faultGroup.f
+                objectName: 'faultStatus'
+                text: f === null ? ''
+                      : f.active ? (f.level === 1 ? 'Warning: ' : 'Error: ') + f.report
+                      : f.last_report !== '' ? 'Cleared: ' + f.last_report
+                      : 'No fault reported'
+                color: f === null ? palette.text
+                       : f.active ? root.levelColor(f.level)
+                       : f.last_report !== '' ? CommonProperties.colors.secondaryText
+                       : CommonProperties.colors.statusOk
                 font.pixelSize: 13
+                font.weight: f?.active ? Font.Medium : Font.Normal
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
                 Layout.columnSpan: 3
+            }
+
+            // fixed rows: only their texts follow the clock, nothing is
+            // created or destroyed while a fault is shown
+            FaultRow {
+                label: 'Detected'
+                value: faultGroup.hasLast ? root.faultTime(faultGroup.f.detected_at) : ''
+                visible: faultGroup.hasLast
+            }
+            FaultRow {
+                label: 'Cleared'
+                value: faultGroup.hasLast ? root.faultTime(faultGroup.f.cleared_at) : ''
+                visible: faultGroup.hasLast && !faultGroup.f.active
+            }
+            FaultRow {
+                label: faultGroup.f?.active ? 'Active for' : 'Lasted'
+                value: faultGroup.hasLast ? root.faultDuration(faultGroup.f) : ''
+                visible: faultGroup.hasLast
+            }
+            FaultRow {
+                label: 'Chattering'
+                value: `${faultGroup.f?.chatter_count} times`
+                visible: faultGroup.hasLast && faultGroup.f.chatter_count !== null
+            }
+            FaultRow {
+                label: 'Occurrences'
+                value: `${faultGroup.f?.occurrence_count}`
+                visible: faultGroup.hasLast && faultGroup.f.occurrence_count !== null
             }
         }
 

@@ -1,11 +1,7 @@
 .import "/qt/qml/Main/sharedData.js" as SharedData
 .import Common 1.0 as Common
 let error = Common.CommonProperties.notifications.error
-
-function handleFault(jName, faultCode) {
-    barPlot.setStatus(jName, faultCode === "" ? true : false)
-    jointState.setFaultCode(jName, faultCode)
-}
+let info = Common.CommonProperties.notifications.info
 
 let vbattCurrentThreshold = 49.5
 
@@ -81,14 +77,35 @@ function objCallback(obj) {
         jointDevice.jointActive = obj.joint_active
 
     }
-    else if(obj.type === 'joint_fault') {
-        let names = obj.name
-        for(let i = 0; i < names.length; i++) {
-            handleFault(names[i], obj.fault[i])
-        }
+    else if(obj.type === 'joint_fault_state') {
+        root.applyFaultStates(obj.joints, obj.stamp, true)
     }
 }
 
+
+// notify fault detection and clearing, one notification per fault code
+// (prev: joint -> previous state, states: joint -> new state)
+function notifyFaults(prev, states) {
+    const detected = {}
+    const cleared = {}
+    const add = (map, code, j) => (map[code] = map[code] ?? []).push(j)
+    for(const j of Object.keys(states)) {
+        const p = prev[j]
+        const s = states[j]
+        if(s.active && (!p || !p.active || p.report !== s.report)) {
+            add(detected, s.report, j)
+        }
+        else if(!s.active && p && p.active) {
+            add(cleared, p.report, j)
+        }
+    }
+    for(const code of Object.keys(detected)) {
+        error(`fault ${code} on ${detected[code].join(', ')}`, 'robot')
+    }
+    for(const code of Object.keys(cleared)) {
+        info(`fault ${code} cleared on ${cleared[code].join(', ')}`, 'robot')
+    }
+}
 
 function addJointStateSeries(livePlot, jName, fieldName) {
 

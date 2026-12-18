@@ -36,6 +36,7 @@ async def main():
     for module, cls in [('joint_states', 'JointStateHandler'), ('joint_device', 'JointDeviceHandler'),
                         ('plugin', 'PluginHandler'), ('launcher', 'Launcher'),
                         ('parameters', 'ParameterHandler'), ('diagnostics', 'DiagnosticsHandler'),
+                        ('joint_faults', 'JointFaultHandler'),
                         ('visual', 'VisualHandler'), ('cartesian', 'CartesianHandler'),
                         ('server_stats', 'ServerStatisticsHandler')]:
         handler = getattr(importlib.import_module('xbot2_gui_server.' + module), cls)

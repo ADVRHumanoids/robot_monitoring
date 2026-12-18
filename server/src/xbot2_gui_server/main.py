@@ -110,6 +110,7 @@ def main():
             #('xbot2_gui_server.dashboard', 'DashboardHandler'),
             ('xbot2_gui_server.parameters', 'ParameterHandler'),
             ('xbot2_gui_server.diagnostics', 'DiagnosticsHandler'),
+            ('xbot2_gui_server.joint_faults', 'JointFaultHandler'),
             ('xbot2_gui_server.server_stats', 'ServerStatisticsHandler')
         ]
 

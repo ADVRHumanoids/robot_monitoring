@@ -2,11 +2,6 @@
 .import Common 1.0 as Common
 let error = Common.CommonProperties.notifications.error
 
-function handleFault(jName, faultCode) {
-    barPlot.setStatus(jName, faultCode === "" ? true : false)
-    jointState.setFaultCode(jName, faultCode)
-}
-
 let vbattCurrentThreshold = 49.5
 
 function jsCallback(js) {
@@ -53,12 +48,6 @@ function objCallback(obj) {
 
         jointDevice.jointActive = obj.joint_active
 
-    }
-    else if(obj.type === 'joint_fault') {
-        let names = obj.name
-        for(let i = 0; i < names.length; i++) {
-            handleFault(names[i], obj.fault[i])
-        }
     }
 }
 

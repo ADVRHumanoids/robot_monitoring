@@ -16,6 +16,9 @@ Item {
     property bool enableMultipleSelection: false
     // no recent joint state: bars are dimmed, values unknown
     property bool stale: true
+    // joint fault state (joint name -> state, see Monitoring.qml): rows of
+    // joints with an active fault are flagged, in the color of its level
+    property var faultStates: ({})
 
     // fields to choose from: {fieldName, refName, label, unit, min[], max[]}
     property var fields: []
@@ -41,14 +44,6 @@ Item {
             row.valueRef = refs?.[i] ?? NaN
             row.motorStatus = motor ? motor[i] : -1
             row.brake = brake ? !!brake[i] : false
-        }
-    }
-
-    // a fault was reported for a joint: its row flags it briefly
-    function setStatus(jName, ok) {
-        const row = rows.itemAt(jointNames.indexOf(jName))
-        if(row && !ok) {
-            row.flagFault()
         }
     }
 
@@ -99,15 +94,14 @@ Item {
         property real valueRef: NaN
         property int motorStatus: -1
         property bool brake: false
-        property bool faulted: false
+        readonly property var faultState: root.faultStates[modelData] ?? null
+        readonly property bool faulted: faultState?.active ?? false
+        readonly property color faultColor: faultState?.active && faultState.level === 1
+                                            ? CommonProperties.colors.statusWarn
+                                            : CommonProperties.colors.statusErr
         readonly property bool selected: root.selectedJoints.indexOf(modelData) >= 0
         readonly property real lo: root.currentField?.min?.[index] ?? -1
         readonly property real hi: root.currentField?.max?.[index] ?? 1
-
-        function flagFault() {
-            faulted = true
-            faultTimer.restart()
-        }
 
         function frac(v) {
             return hi > lo ? Math.max(0, Math.min(1, (v - lo) / (hi - lo))) : 0.5
@@ -130,7 +124,7 @@ Item {
                                           CommonProperties.colors.accent.b, 0.16)
                                 : hover.hovered ? Qt.rgba(1, 1, 1, 0.05) : 'transparent'
             border.width: row.faulted ? 1 : 0
-            border.color: CommonProperties.colors.statusErr
+            border.color: row.faultColor
         }
 
         RowLayout {
@@ -150,7 +144,7 @@ Item {
             Label {
                 text: row.modelData + (row.brake ? ' · brake' : '')
                 font.pixelSize: 12
-                color: row.faulted ? CommonProperties.colors.statusErr : palette.text
+                color: row.faulted ? row.faultColor : palette.text
                 elide: Text.ElideRight
                 Layout.preferredWidth: 96
             }
@@ -235,12 +229,6 @@ Item {
         ToolTip.visible: hover.hovered && !isNaN(row.valueRef) && !root.stale
         ToolTip.delay: 600
         ToolTip.text: `${modelData}: ${isNaN(value) ? '—' : value.toFixed(3)}, reference ${valueRef.toFixed(3)} ${root.currentField?.unit ?? ''}`
-
-        Timer {
-            id: faultTimer
-            interval: 1000
-            onTriggered: row.faulted = false
-        }
     }
 
     GridLayout {

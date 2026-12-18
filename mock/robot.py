@@ -14,7 +14,7 @@ from geometry_msgs.msg import Twist
 from std_srvs.srv import SetBool, Trigger
 from xbot_msgs.msg import (
     JointState, JointCommand, JointDeviceInfo, Statistics2, TaskStatistics,
-    ThreadStatistics, Fault, CustomState,
+    ThreadStatistics, CustomState,
 )
 from xbot_msgs.srv import (
     GetPluginList, GetParameterInfo, SetString, SetControlMask, SetBoolList,
@@ -46,6 +46,10 @@ class MockRobot(Node):
         self.fault = False
         self.tick_count = 0
         self.diag = self.create_publisher(DiagnosticArray, '/diagnostics_agg', 10)
+        # raw diagnostics, as XBot2 publishes them: per joint fault state
+        self.raw_diag = self.create_publisher(DiagnosticArray, '/diagnostics', 10)
+        self.fault_life = {'occurrences': 0, 'detected_at': 0.0, 'cleared_at': 0.0}
+        self.fault_published = None
         self.ready = Path('/home/mock/runtime/sensors.ready' if sensors else '/home/mock/runtime/robot.ready')
         self.create_service(SetBool, '/mock/perception_fault' if sensors else '/mock/inject_fault', self.inject_fault)
         if not sensors:
@@ -65,7 +69,6 @@ class MockRobot(Node):
             self.js_pub = self.create_publisher(JointState, '/xbotcore/joint_states', 10)
             self.stats_pub = self.create_publisher(Statistics2, '/xbotcore/statistics', 10)
             self.jdev_pub = self.create_publisher(JointDeviceInfo, '/xbotcore/joint_device_info', 10)
-            self.fault_pub = self.create_publisher(Fault, '/xbotcore/fault', 10)
             self.vbatt_pub = self.create_publisher(Float32, '/xbotcore/vbatt', 10)
             self.iload_pub = self.create_publisher(Float32, '/xbotcore/iload', 10)
             self.temp_pubs = [self.create_publisher(CustomState, '/xbotcore/temperature_' + t, 10) for t in ('motor', 'driver')]
@@ -97,6 +100,11 @@ class MockRobot(Node):
         return res
 
     def inject_fault(self, req, res):
+        now = time.time()
+        if req.data and not self.fault:
+            self.fault_life.update(occurrences=self.fault_life['occurrences'] + 1, detected_at=now, cleared_at=0.0)
+        elif self.fault and not req.data:
+            self.fault_life['cleared_at'] = now
         self.fault = req.data
         print(f'MOCK injected fault={self.fault}', flush=True)
         return self.ok(res)
@@ -213,13 +221,40 @@ class MockRobot(Node):
             self.jdev_pub.publish(JointDeviceInfo(mask=self.mask, filter_active=self.filter_active, filter_cutoff_hz=self.cutoff))
             self.vbatt_pub.publish(Float32(data=48.0))
             self.iload_pub.publish(Float32(data=2.4))
-            fault = 'mock_overtemperature' if self.fault else ''
-            self.fault_pub.publish(Fault(name=self.joint_names, fault=[fault] * NUM_JOINTS))
+            if self.fault_published != self.fault:
+                self.joint_fault_diagnostics()
             for pub, values in zip(self.temp_pubs, (msg.temperature_motor, msg.temperature_driver)):
                 pub.publish(CustomState(name=self.joint_names, value=values))
         self.tick_count += 1
 
+    def joint_fault_diagnostics(self):
+        """Joint fault state as XBot2's JointSafety publishes it (fault contract)."""
+        life = self.fault_life
+        code = 'mock_overtemperature'
+        msg = DiagnosticArray()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        for j in self.joint_names:
+            values = {
+                'fault_count': 1 if self.fault else 0,
+                'occurrence_count': life['occurrences'],
+                'last_fault_level': 2,
+                'last_fault_detected_at': life['detected_at'],
+                'last_fault_cleared_at': life['cleared_at'],
+                'last_fault_chatter_count': 0,
+            }
+            msg.status.append(DiagnosticStatus(
+                level=bytes([2 if self.fault else 0]), name=f'/xbot/joint/{j}/fault', hardware_id=j,
+                message=f'ERROR: fault {code} active' if self.fault
+                        else f'OK: last fault {code} cleared' if life['occurrences'] else 'OK: no faults',
+                values=[KeyValue(key=k, value=f'{v:f}') for k, v in values.items()] + [
+                    KeyValue(key='fault_report', value=code if self.fault else ''),
+                    KeyValue(key='last_fault_report', value=code if life['occurrences'] else '')]))
+        self.raw_diag.publish(msg)
+        self.fault_published = self.fault
+
     def diagnostics(self):
+        if not self.sensors:
+            self.joint_fault_diagnostics()  # heartbeat
         msg = DiagnosticArray()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.status = [DiagnosticStatus(level=bytes([2 if self.fault else 0]),

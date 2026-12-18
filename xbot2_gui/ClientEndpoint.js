@@ -237,7 +237,7 @@ function handleMessage(obj) {
 
     objectReceived(obj)
 
-    if(obj.type !== "diagnostics") {
+    if(obj.type !== "diagnostics" && obj.type !== "joint_fault_state") {
         detectObjectFields(obj)
     }
 }

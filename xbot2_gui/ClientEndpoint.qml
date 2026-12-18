@@ -587,17 +587,29 @@ Item
         }
     }
 
+    // the joint info, at once on connecting, then every second until it
+    // comes (no joint states yet: the server answers success false)
     Timer {
         id: jointInfoTimer
         interval: 1000
         repeat: true
+        triggeredOnStart: true
         running: isConnected && !isFinalized
 
+        // one request at a time: a slow server is not asked again meanwhile
+        // (requests have no timeout: one unanswered for 5 s is given up)
+        property real pendingSinceMs: 0
+
         onTriggered: {
+            const now = Date.now()
+            if(pendingSinceMs > 0 && now - pendingSinceMs < 5000) return
+            pendingSinceMs = now
             doRequestAsync("GET", "/joint_states/info", "", true)
             .then((response) => {
                       root.onInfoReceived(response)
                   })
+            .catch(() => {})
+            .finally(() => jointInfoTimer.pendingSinceMs = 0)
         }
     }
 

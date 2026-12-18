@@ -2,8 +2,6 @@
 .import Common 1.0 as Common
 let error = Common.CommonProperties.notifications.error
 
-let vbattCurrentThreshold = 49.5
-
 function jsCallback(js) {
 
     barPlot.setJointStateMessage(js)
@@ -20,15 +18,7 @@ function jsCallback(js) {
         barPlot.addAuxType(aux)
     }
 
-    if(js.vbatt > 0 && js.vbatt < vbattCurrentThreshold) {
-        error(`battery voltage V_batt =  ${js.vbatt} V`, 'PMS')
-        vbattCurrentThreshold = js.vbatt - 0.5
-    }
-
-    if(js.vbatt > vbattCurrentThreshold + 2) {
-        vbattCurrentThreshold = js.vbatt - 0.5
-    }
-
+    // low battery is notified by client.robot
     vbatt = js.vbatt
     iload = js.iload
 }
@@ -42,10 +32,7 @@ function objCallback(obj) {
 
         jointDevice.filterCutoff = obj.filter_cutoff_hz
 
-        if(jointDevice.jointActive && !obj.joint_active) {
-            error('Safety triggered', 'robot')
-        }
-
+        // safety triggered is notified by client.robot
         jointDevice.jointActive = obj.joint_active
 
     }

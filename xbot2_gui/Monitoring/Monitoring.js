@@ -1,9 +1,6 @@
 .import "/qt/qml/Main/sharedData.js" as SharedData
 .import Common 1.0 as Common
 let error = Common.CommonProperties.notifications.error
-let info = Common.CommonProperties.notifications.info
-
-let vbattCurrentThreshold = 49.5
 
 // link positions last drawn by the 3D view
 let lastDrawnPos = []
@@ -48,15 +45,8 @@ function jsCallback(js) {
         barPlot.addAuxType(aux)
     }
 
-    if(js.vbatt > 0 && js.vbatt < vbattCurrentThreshold) {
-        error(`battery voltage V_batt =  ${js.vbatt} V`, 'PMS')
-        vbattCurrentThreshold = js.vbatt - 0.5
-    }
-
-    if(js.vbatt > vbattCurrentThreshold + 2) {
-        vbattCurrentThreshold = js.vbatt - 0.5
-    }
-
+    // low battery, safety and faults are notified by client.robot (see
+    // RobotState.qml), whichever page is shown
 }
 
 
@@ -70,42 +60,11 @@ function objCallback(obj) {
 
         jointDevice.filterCutoff = obj.filter_cutoff_hz
 
-        if(jointDevice.jointActive && !obj.joint_active) {
-            error('Safety triggered', 'robot')
-        }
-
         jointDevice.jointActive = obj.joint_active
 
     }
-    else if(obj.type === 'joint_fault_state') {
-        root.applyFaultStates(obj.joints, obj.stamp, true)
-    }
 }
 
-
-// notify fault detection and clearing, one notification per fault code
-// (prev: joint -> previous state, states: joint -> new state)
-function notifyFaults(prev, states) {
-    const detected = {}
-    const cleared = {}
-    const add = (map, code, j) => (map[code] = map[code] ?? []).push(j)
-    for(const j of Object.keys(states)) {
-        const p = prev[j]
-        const s = states[j]
-        if(s.active && (!p || !p.active || p.report !== s.report)) {
-            add(detected, s.report, j)
-        }
-        else if(!s.active && p && p.active) {
-            add(cleared, p.report, j)
-        }
-    }
-    for(const code of Object.keys(detected)) {
-        error(`fault ${code} on ${detected[code].join(', ')}`, 'robot')
-    }
-    for(const code of Object.keys(cleared)) {
-        info(`fault ${code} cleared on ${cleared[code].join(', ')}`, 'robot')
-    }
-}
 
 function addJointStateSeries(livePlot, jName, fieldName) {
 

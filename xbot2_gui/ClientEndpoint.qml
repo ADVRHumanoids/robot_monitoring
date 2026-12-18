@@ -92,6 +92,10 @@ Item
     property SystemState system: SystemState {
         client: root
     }
+    // joint faults, safety and battery, with their notifications, for every page
+    property RobotState robot: RobotState {
+        client: root
+    }
 
     // from GET /version once connected ('' when unknown or with older servers)
     property string serverVersion: ''
@@ -476,6 +480,8 @@ Item
         SharedData.taumax = msg.taumax
         SharedData.jointNames = msg.jnames
         SharedData.latestJointState = msg.jstate
+        // older servers send no limit: theirs was 49.5 V
+        robot.batteryLowVoltage = msg.battery_low_voltage ?? 49.5
         isFinalized = true
         finalized()
     }

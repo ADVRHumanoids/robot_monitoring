@@ -4,5 +4,7 @@ launcher:
   watch_retry_delay: 0.5
 joint_states:
   rate: 30
+  # the mock battery is a steady 48 V: not low
+  battery_low_voltage: 46
 plugin:
   rate: 10

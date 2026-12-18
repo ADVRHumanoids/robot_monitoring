@@ -73,6 +73,7 @@ qt_add_qml_module(xbot2_gui
     AppLauncher.qml
     GuiPage.qml
     SystemState.qml
+    RobotState.qml
 )
 
 target_compile_definitions(xbot2_gui

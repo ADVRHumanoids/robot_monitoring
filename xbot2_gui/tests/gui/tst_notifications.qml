@@ -22,6 +22,10 @@ QtObject {
         // start from an empty list: the server's history depends on what ran before
         const client = t.window().items.home.client
         T.waitFor(t, () => client._notifFetchedOnce, 5000, 'notification history')
+        // and what the robot reports right after connecting (e.g. a battery
+        // below the server's limit): notified on any page, see RobotState.qml
+        T.waitFor(t, () => client.isFinalized, 15000, 'joint info')
+        t.wait(1000)
         store.clear()
         store.info('Test info message', 'test')
         T.waitItem(t, 'text=No warnings or errors')

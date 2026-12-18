@@ -58,7 +58,16 @@ async def main():
     async def pages(request):
         return web.json_response({'requested_pages': ['Launcher', 'Monitoring', 'Parameters']})
 
+    async def fault(request):
+        # robot fault on (?on=1) or off, as mockctl fault: for GUI tests
+        from std_srvs.srv import SetBool
+        enabled = request.rel_url.query.get('on', '0') in ('1', 'true')
+        client = ros_utils.ros_handle.create_client(SetBool, '/mock/inject_fault')
+        res = await ros_utils.ros_handle.call(client, timeout_sec=5.0, data=enabled)
+        return web.json_response({'success': res.success, 'fault': enabled})
+
     srv.add_route('GET', '/mock/health', health, 'mock_health')
+    srv.add_route('POST', '/mock/fault', fault, 'mock_fault')
     srv.add_route('GET', '/requested_pages', pages, 'requested_pages')
 
     async def startup(app):

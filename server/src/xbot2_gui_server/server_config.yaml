@@ -1,4 +1,9 @@
 
+joint_states:
+  # a battery voltage below this [V] is notified by the GUI, again every
+  # further 0.5 V; 0 turns it off
+  battery_low_voltage: 49.5
+
 cartesian:
   type: cartesian
   cmd_vel_topics:

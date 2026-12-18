@@ -86,6 +86,8 @@ class JointStateHandler:
 
         # config
         self.rate = config.get('rate', 30.0)
+        # a battery voltage below this [V] is notified by clients (0: never)
+        self.battery_low_voltage = float(config.get('battery_low_voltage', 49.5))
 
     
     def on_aux_recv(self, msg: CustomState, aux: list):
@@ -148,6 +150,7 @@ class JointStateHandler:
 
         joint_info['jstate'] = js_msg
         joint_info['jnames'] = js_msg['name']
+        joint_info['battery_low_voltage'] = self.battery_low_voltage
 
         # aux (subscribed again on each request: drop the previous subscriptions)
         for sub in self.aux_subs:

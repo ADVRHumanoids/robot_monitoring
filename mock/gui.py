@@ -8,6 +8,7 @@ from aiohttp import web
 import rclpy
 import yaml
 from concert_launcher import Launcher as ProcessLauncher
+from concert_launcher.errors import ResourceConflictError
 from xbot2_gui_server import ros_utils
 from xbot2_gui_server.server import Xbot2WebServer
 from settings import NUM_JOINTS
@@ -65,7 +66,14 @@ async def main():
         launcher = ProcessLauncher(config)
         try:
             for process in ('robot', 'sensors', 'planner', 'logger'):
-                if not await launcher.execute_process(process):
+                try:
+                    started = await launcher.execute_process(process)
+                except ResourceConflictError as e:
+                    # e.g. teleop was started instead of planner, and the
+                    # server restarted from the GUI: keep that choice
+                    print(f'MOCK not starting {process}: {e}', flush=True)
+                    continue
+                if not started:
                     raise RuntimeError(f'mock process {process} failed to start')
         finally:
             await launcher.close()

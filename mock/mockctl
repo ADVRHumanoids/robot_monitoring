@@ -2,7 +2,9 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 if [[ -z ${CONCERT_LAUNCHER_REPO:-} ]]; then
-    for candidate in "$HERE/../../../../concert_launcher" "$HERE/../../concert_launcher"; do
+    # the workspace's sibling package first: a checkout outside the
+    # workspace may be an unrelated, older one
+    for candidate in "$HERE/../../concert_launcher" "$HERE/../../../../concert_launcher"; do
         if [[ -d "$candidate/src/concert_launcher" ]]; then
             CONCERT_LAUNCHER_REPO=$(cd "$candidate" && pwd)
             break

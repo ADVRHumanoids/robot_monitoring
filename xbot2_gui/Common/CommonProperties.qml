@@ -104,6 +104,8 @@ Item {
         property bool showSoftEmergency: false
         property bool showMonWidget: false
         property bool showLauncherDashboard: false
+        // warnings and errors pop up at the bottom (otherwise: bell only)
+        property bool showNotificationPopups: true
         property bool adminPwdOk: false
     }
 
@@ -183,6 +185,7 @@ Item {
         property alias showSoftEmergency: config.showSoftEmergency
         property alias showMonWidget: config.showMonWidget
         property alias showLauncherDashboard: config.showLauncherDashboard
+        property alias showNotificationPopups: config.showNotificationPopups
     }
 
 }

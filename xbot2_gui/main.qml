@@ -561,6 +561,7 @@ ApplicationWindow {
     NotificationPopup {
 
         id: notificationPopup
+        objectName: 'notificationPopup'
         property bool showPopup: false
 
         width: layout.compact ? pagesStack.width : 600
@@ -605,18 +606,26 @@ ApplicationWindow {
             if(!showPopup) hasError = false
         }
 
+        // turned off while one is shown: it goes away
+        Connections {
+            target: CommonProperties.config
+            function onShowNotificationPopupsChanged() {
+                if(!CommonProperties.config.showNotificationPopups) notificationPopup.showPopup = false
+            }
+        }
+
         Connections {
             target: CommonProperties.notifications
 
             function onNewWarning(txt, name) {
-                if(notificationsPanel.opened) return
+                if(notificationsPanel.opened || !CommonProperties.config.showNotificationPopups) return
                 notificationPopup.addMsg(txt, name, 1)
                 notificationPopup.showPopup = true
                 hideTimer.restart()
             }
 
             function onNewError(txt, name) {
-                if(notificationsPanel.opened) return
+                if(notificationsPanel.opened || !CommonProperties.config.showNotificationPopups) return
                 notificationPopup.addMsg(txt, name, 2)
                 notificationPopup.hasError = true
                 notificationPopup.showPopup = true

@@ -6,7 +6,7 @@ import "lib.js" as T
 
 // Notifications: the bell badge, Home's latest notifications, the panel
 // (filter, mark read, clear), merging repeats, dropping duplicates from the
-// server, and opening the page an action points to.
+// server, opening the page an action points to, and turning pop-ups off.
 QtObject {
 
     function run(t) {
@@ -83,5 +83,29 @@ QtObject {
         T.clickOn(t, 'text=Clear all')
         T.waitItem(t, 'text=No notifications')
         T.clickOn(t, 'closeNotifications')
+
+        // pop-ups: an error pops up; turned off in the settings, it only
+        // reaches the bell, and the one shown goes away
+        const popup = t.find('notificationPopup')
+        store.error('First popup error', 'test')
+        T.waitFor(t, () => popup.showPopup, 2000, 'error pop-up')
+        T.clickOn(t, 'text=Home')
+        T.clickOn(t, 'text=GUI settings')
+        const toggle = T.waitItem(t, 'name=Notification pop-ups')
+        T.expect(t, toggle.checked, 'pop-ups not on by default')
+        T.clickOn(t, 'name=Notification pop-ups')
+        try {
+            T.waitFor(t, () => !popup.showPopup, 2000, 'shown pop-up to hide')
+            T.clickOn(t, 'closeSettings')
+            T.waitGone(t, 'text~=Saved on this device')
+            const badge = bell().badgeNum
+            store.error('Second popup error', 'test')
+            T.waitFor(t, () => bell().badgeNum === badge + 1, 2000, 'badge for the error')
+            t.wait(500)
+            T.expect(t, !popup.showPopup, 'error popped up with pop-ups off')
+        } finally {
+            // the setting is saved on this device: back on for the next run
+            CommonProperties.config.showNotificationPopups = true
+        }
     }
 }

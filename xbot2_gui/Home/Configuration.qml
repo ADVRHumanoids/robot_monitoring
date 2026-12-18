@@ -131,6 +131,20 @@ ColumnLayout {
                 }
 
                 SettingsCard {
+                    title: 'Notifications'
+
+                    SettingRow {
+                        title: 'Pop-ups'
+                        description: 'Warnings and errors pop up at the bottom of the window. When off, they are only listed under the bell.'
+                        SettingSwitch {
+                            name: 'Notification pop-ups'
+                            checked: CommonProperties.config.showNotificationPopups
+                            onClicked: CommonProperties.config.showNotificationPopups = checked
+                        }
+                    }
+                }
+
+                SettingsCard {
                     title: 'Process tab'
 
                     SettingRow {

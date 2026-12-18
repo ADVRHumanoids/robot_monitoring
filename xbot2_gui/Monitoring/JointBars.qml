@@ -133,16 +133,40 @@ Item {
             anchors.rightMargin: 6
             spacing: 8
 
-            Rectangle {
-                visible: row.motorKind !== ''
-                implicitWidth: 8
-                implicitHeight: 8
-                radius: 4
-                color: CommonProperties.colors.statusColor(row.motorKind)
+            // motor status dot; with the brake engaged, a "B" badge in the
+            // same color. The slot is as wide either way: names stay aligned
+            Item {
+                visible: row.motorKind !== '' || row.brake
+                implicitWidth: 14
+                implicitHeight: 14
+
+                Rectangle {
+                    objectName: row.brake ? 'brake_' + row.modelData : ''
+                    anchors.centerIn: parent
+                    width: row.brake ? 14 : 8
+                    height: width
+                    radius: width / 2
+                    color: row.motorKind !== '' ? CommonProperties.colors.statusColor(row.motorKind)
+                                                : CommonProperties.colors.secondaryText
+
+                    Label {
+                        visible: row.brake
+                        anchors.centerIn: parent
+                        text: 'B'
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: '#1c1b1f'
+                    }
+                }
+
+                HoverHandler { id: brakeHover; enabled: row.brake }
+                ToolTip.visible: row.brake && brakeHover.hovered
+                ToolTip.delay: 400
+                ToolTip.text: 'Brake engaged'
             }
 
             Label {
-                text: row.modelData + (row.brake ? ' · brake' : '')
+                text: row.modelData
                 font.pixelSize: 12
                 color: row.faulted ? row.faultColor : palette.text
                 elide: Text.ElideRight

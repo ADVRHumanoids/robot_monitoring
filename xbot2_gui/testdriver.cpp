@@ -1,6 +1,7 @@
 #include "testdriver.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -9,6 +10,7 @@
 #include <QMouseEvent>
 #include <QQmlComponent>
 #include <QTimer>
+#include <QWheelEvent>
 
 #include <cstdio>
 
@@ -169,6 +171,55 @@ bool TestDriver::click(QQuickItem *item)
     QCoreApplication::sendEvent(_window, &release);
 
     wait(50);
+
+    return true;
+}
+
+bool TestDriver::wheel(QQuickItem *item, int angleDelta)
+{
+    if(!_window || !item || !item->isVisible())
+    {
+        return false;
+    }
+
+    const QPointF pos = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+
+    QWheelEvent event(pos, _window->mapToGlobal(pos), QPoint(), QPoint(0, angleDelta),
+                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    // Flickable works out its speed from the time between events
+    event.setTimestamp(QDateTime::currentMSecsSinceEpoch());
+    QCoreApplication::sendEvent(_window, &event);
+
+    wait(50);
+
+    return true;
+}
+
+bool TestDriver::drag(QQuickItem *item, qreal x, qreal y, qreal dx, qreal dy)
+{
+    if(!_window || !item || !item->isVisible())
+    {
+        return false;
+    }
+
+    const QPointF from = item->mapToScene(QPointF(x, y));
+    const int steps = 10;
+
+    auto send = [this](QEvent::Type type, QPointF pos, Qt::MouseButton button, Qt::MouseButtons buttons)
+    {
+        QMouseEvent event(type, pos, _window->mapToGlobal(pos), button, buttons, Qt::NoModifier);
+        QCoreApplication::sendEvent(_window, &event);
+        wait(20);
+    };
+
+    send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+
+    for(int i = 1; i <= steps; i++)
+    {
+        send(QEvent::MouseMove, from + QPointF(dx, dy) * i / steps, Qt::NoButton, Qt::LeftButton);
+    }
+
+    send(QEvent::MouseButtonRelease, from + QPointF(dx, dy), Qt::LeftButton, Qt::NoButton);
 
     return true;
 }

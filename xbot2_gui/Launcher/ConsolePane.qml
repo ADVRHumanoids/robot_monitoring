@@ -37,10 +37,11 @@ Item {
             source = 'launcher'
         }
         const time = new Date().toLocaleTimeString(Qt.locale(), 'HH:mm:ss')
+        const shown = isShown(proc)
         for(const line of text.split('\n')) {
             const entry = {time: time, proc: proc, text: line, error: isError, launcher: source === 'launcher'}
             allLines.append(entry)
-            if(isShown(proc)) shownLines.append(entry)
+            if(shown) shownLines.append(entry)
         }
         if(allLines.count > maxLines) {
             // shown lines are the kept lines that pass the filter, in order:
@@ -53,7 +54,10 @@ Item {
             allLines.remove(0, extra)
             if(shownExtra > 0) shownLines.remove(0, shownExtra)
         }
-        if(!follow) newOutput = true
+        if(!shown) return
+        // not on the list's count changing: at the cap it stays the same
+        if(follow) Qt.callLater(_scrollToEnd)
+        else newOutput = true
     }
 
     function isShown(proc) {
@@ -72,7 +76,7 @@ Item {
     function clear() {
         allLines.clear()
         shownLines.clear()
-        newOutput = false
+        _resumeFollow()
     }
 
     function copyShown() {
@@ -87,8 +91,30 @@ Item {
     //
     id: root
 
+    // true: the newest line is kept in view. Scrolling up stops it;
+    // scrolling back to the end, or "Show new output", resumes it
     property bool follow: true
+    // lines were added below while not following
     property bool newOutput: false
+
+    function _scrollToEnd() {
+        if(!follow) return
+        // after a long jump the end is estimated from the lines created so
+        // far, and wrapped lines are taller: repeat until it is reached
+        for(let i = 0; i < 5; i++) {
+            list.forceLayout()
+            list.positionViewAtEnd()
+            list.forceLayout()
+            const end = list.originY + list.contentHeight - list.height
+            if(list.contentY >= end - 1) break
+        }
+    }
+
+    function _resumeFollow() {
+        follow = true
+        newOutput = false
+        Qt.callLater(_scrollToEnd)
+    }
 
     onSelectedChanged: _rebuild()
     onMutedProcessesChanged: _rebuild()
@@ -99,7 +125,8 @@ Item {
             const l = allLines.get(i)
             if(isShown(l.proc)) shownLines.append(l)
         }
-        if(follow) Qt.callLater(list.positionViewAtEnd)
+        // other lines: the place scrolled to is gone
+        _resumeFollow()
     }
 
     // a process's own color, by its place among the process names, as the
@@ -139,6 +166,7 @@ Item {
     }
 
     property int fontSize: 12
+    onFontSizeChanged: Qt.callLater(_scrollToEnd)
 
     MaterialSymbols {
         id: syms
@@ -206,11 +234,8 @@ Item {
                 checkable: true
                 checked: root.follow
                 onToggled: {
-                    root.follow = checked
-                    if(checked) {
-                        root.newOutput = false
-                        list.positionViewAtEnd()
-                    }
+                    if(checked) root._resumeFollow()
+                    else root.follow = false
                 }
             }
 
@@ -265,19 +290,24 @@ Item {
                 clip: true
                 model: shownLines
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { active: true }
-
-                onCountChanged: if(root.follow) Qt.callLater(positionViewAtEnd)
-
-                // scrolling away stops following
-                onMovementStarted: {
-                    root.follow = false
+                ScrollBar.vertical: ScrollBar {
+                    id: scrollBar
+                    active: true
                 }
-                onMovementEnded: {
-                    if(atYEnd) {
-                        root.follow = true
-                        root.newOutput = false
-                    }
+
+                // lines wrap differently, or fewer fit
+                onWidthChanged: Qt.callLater(root._scrollToEnd)
+                onHeightChanged: Qt.callLater(root._scrollToEnd)
+
+                // scrolling by hand: wheel, touch, or the scroll bar (which
+                // does not count as a movement of the list)
+                property real _lastY: 0
+                onContentYChanged: {
+                    const up = contentY < _lastY
+                    _lastY = contentY
+                    if(!moving && !scrollBar.pressed) return
+                    if(up) root.follow = false
+                    else if(!root.follow && contentY >= originY + contentHeight - height - 1) root._resumeFollow()
                 }
 
                 delegate: Item {
@@ -320,12 +350,9 @@ Item {
             Button {
                 visible: root.newOutput && !root.follow
                 text: 'Show new output'
+                highlighted: true  // opaque, over the lines
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 12 }
-                onClicked: {
-                    root.follow = true
-                    root.newOutput = false
-                    list.positionViewAtEnd()
-                }
+                onClicked: root._resumeFollow()
             }
         }
     }

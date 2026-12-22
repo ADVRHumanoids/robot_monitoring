@@ -37,6 +37,13 @@ public:
     // left click at the item's center; false if it is not visible
     Q_INVOKABLE bool click(QQuickItem *item);
 
+    // one turn of the mouse wheel over the item's center; a notch is 120,
+    // positive scrolls up
+    Q_INVOKABLE bool wheel(QQuickItem *item, int angleDelta);
+
+    // press at a point of the item (its coordinates), move by dx, dy, release
+    Q_INVOKABLE bool drag(QQuickItem *item, qreal x, qreal y, qreal dx, qreal dy);
+
     // type text into the item with active focus
     Q_INVOKABLE void type(const QString &text);
 

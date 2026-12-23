@@ -45,21 +45,12 @@ Column {
     property bool _hasOdom: false
     property var _rms: [NaN, NaN, NaN]
     property var _hist: []   // [t, err_vx, err_vy, err_wz] while a command is active
-    property bool _subscribed: false
-
     function _sync() {
         if(!client) {
             return
         }
-        // after a disconnection the server has forgotten us: subscribe again
-        let have = client.isConnected && _subscribed
-        if(active && !have) {
-            client.sendTextMessage(JSON.stringify({'type': 'nav_viz_subscribe', 'streams': [stream]}))
-        }
-        else if(!active && have) {
-            client.sendTextMessage(JSON.stringify({'type': 'nav_viz_unsubscribe', 'streams': [stream]}))
-        }
-        _subscribed = active
+        // shared with the views: client.nav asks the server once per stream
+        client.nav.want(String(root), active ? [stream] : [])
         if(!active) {
             _hist = []
             _rms = [NaN, NaN, NaN]
@@ -70,9 +61,7 @@ Column {
     onActiveChanged: _sync()
     Component.onCompleted: _sync()
     Component.onDestruction: {
-        if(client && client.isConnected && _subscribed) {
-            client.sendTextMessage(JSON.stringify({'type': 'nav_viz_unsubscribe', 'streams': [stream]}))
-        }
+        if(client) client.nav.want(String(root), [])
     }
 
     function _onVelocity(msg) {

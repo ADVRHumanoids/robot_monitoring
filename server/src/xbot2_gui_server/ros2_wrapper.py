@@ -239,3 +239,7 @@ class Ros2Utils:
     
     def get_topic_names_and_types(self):
         return self.node.get_topic_names_and_types()
+
+    def count_publishers(self, name):
+        """Publishers of a topic in the ROS graph (no subscription needed)."""
+        return self.node.count_publishers(name)

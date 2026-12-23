@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick3D
@@ -38,7 +39,25 @@ Rectangle {
     }
 
     function resetView() {
-        originNode.resetView()
+        if(nav.active) nav.resetView()
+        else originNode.resetView()
+    }
+
+    // world view (nav_viz, as in Joy): the robots at their base pose in the
+    // world, with the height map and the plans, and a following camera.
+    // Off: the robots stay still and the camera orbits them. Offered only
+    // while the server has navigation data; the choice is kept meanwhile.
+    readonly property bool worldView: worldViewChk.checked && navAvailable
+    readonly property bool navAvailable: client !== null && client.nav.available
+    // the world view's scene: its data's freshness (status, statusText)
+    readonly property alias navScene: nav
+
+    readonly property Timer _navInfoPoll: Timer {
+        interval: 5000
+        repeat: true
+        triggeredOnStart: true
+        running: root.visible && root.client !== null && root.client.isConnected
+        onTriggered: root.client.nav.refreshAvailability()
     }
 
     //
@@ -54,27 +73,70 @@ Rectangle {
 
         width: root.width
 
-        // toggles and reset over the scene, as buttons with a background
-        contentItem: RowLayout {
-            spacing: 8
-            Button {
-                id: showAxesChk
-                text: 'Axes'
-                checkable: true
-                highlighted: checked
-            }
-            Button {
-                id: showCmdChk
-                text: 'Command robot'
-                checkable: true
-                highlighted: checked
-            }
-            Item {
+        // toggles and reset over the scene, as buttons with a background;
+        // the world view's options on a second row while it is on
+        contentItem: ColumnLayout {
+            spacing: 4
+            RowLayout {
+                spacing: 8
                 Layout.fillWidth: true
+                Button {
+                    id: showAxesChk
+                    text: 'Axes'
+                    checkable: true
+                    highlighted: checked
+                }
+                Button {
+                    id: showCmdChk
+                    text: 'Command robot'
+                    checkable: true
+                    highlighted: checked
+                }
+                Button {
+                    id: worldViewChk
+                    objectName: 'worldViewToggle'
+                    text: 'World view'
+                    visible: root.navAvailable
+                    checkable: true
+                    highlighted: checked
+                }
+                Item {
+                    Layout.fillWidth: true
+                }
+                Button {
+                    text: 'Reset view'
+                    onClicked: root.resetView()
+                }
             }
-            Button {
-                text: 'Reset view'
-                onClicked: root.resetView()
+            RowLayout {
+                spacing: 8
+                visible: root.worldView
+                ComboBox {
+                    id: viewModeCombo
+                    objectName: 'navViewMode'
+                    model: ['chase', 'top', 'free']
+                }
+                Button {
+                    id: heightMapChk
+                    text: 'Map'
+                    checkable: true
+                    checked: true
+                    highlighted: checked
+                }
+                // the data's freshness: position waited for or lost, map stale
+                StatusDot {
+                    objectName: 'worldViewStatus'
+                    kind: nav.status
+                    Layout.leftMargin: 4
+                }
+                Label {
+                    objectName: 'worldViewStatusText'
+                    text: nav.statusText
+                    visible: text !== ''
+                    font.pixelSize: 12
+                    color: nav.status === 'warn' ? CommonProperties.colors.statusWarn
+                                                 : CommonProperties.colors.secondaryText
+                }
             }
         }
 
@@ -132,25 +194,37 @@ Rectangle {
                 eulerRotation.x: 25
             }
 
-            RobotModelNode {
-                id: robotState
-                client: root.client
-                guiJointNames: root.guiJointNames
-                eulerRotation.x: -90
-                y: 75
-                opacity: showAxesChk.checked ? 0.9 : 1
-                color: 'green'
-                axesVisible: showAxesChk.checked
-            }
+            // the robots, at their base pose in world view, else 75 cm
+            // above the grid (the world view's height map and plans too)
+            NavScene {
 
-            RobotModelNode {
-                id: robotCmd
+                id: nav
+
                 client: root.client
-                guiJointNames: root.guiJointNames
-                eulerRotation.x: -90
-                y: 75
-                opacity: 0.5
-                visible: showCmdChk.checked
+                active: root.worldView && root.visible
+                restPosition: Qt.vector3d(0, 0, 0.75)
+                hideWithoutPose: false
+                showHeightMap: heightMapChk.checked
+                viewMode: viewModeCombo.currentText
+
+                RobotModelNode {
+                    id: robotState
+                    client: root.client
+                    guiJointNames: root.guiJointNames
+                    referenceLink: nav.referenceLink
+                    opacity: showAxesChk.checked ? 0.9 : 1
+                    color: 'green'
+                    axesVisible: showAxesChk.checked
+                }
+
+                RobotModelNode {
+                    id: robotCmd
+                    client: root.client
+                    guiJointNames: root.guiJointNames
+                    referenceLink: nav.referenceLink
+                    opacity: 0.5
+                    visible: showCmdChk.checked
+                }
             }
 
         }
@@ -162,23 +236,33 @@ Rectangle {
         anchors.fill: parent
         id: view3d
         importScene: standAloneScene
-        camera: cameraPerspectiveTwo
+        camera: nav.active ? nav.camera : cameraPerspectiveTwo
 
         environment: SceneEnvironment {
                  backgroundMode: SceneEnvironment.Color
                  clearColor: palette.active.window
+                 // in world view, the world's (1 m cells), where no height map hides it
                  InfiniteGrid {
-                     gridInterval: 30
+                     visible: !nav.active || !nav.showHeightMap
+                     gridInterval: nav.active ? 100 : 30
                  }
              }
 
-        // kept below the toolbar: its tap and drag handlers take the grab
-        // from the buttons above them (Qt 6.11), so they could not be clicked
+        // camera input kept below the toolbar: its tap and drag handlers take
+        // the grab from the buttons above them (Qt 6.11), so they could not be clicked
         OrbitCameraController {
             camera: cameraPerspectiveTwo
             origin: originNode
             anchors.fill: parent
             anchors.topMargin: toolbar.height
+            enabled: !nav.active
+        }
+
+        NavCameraInput {
+            anchors.fill: parent
+            anchors.topMargin: toolbar.height
+            navScene: nav
+            enabled: nav.active
         }
 
         MouseArea {
@@ -208,5 +292,12 @@ Rectangle {
 
             }
         }
+    }
+
+    Settings {
+        category: 'monitoring_nav_view'
+        property alias enabled: worldViewChk.checked
+        property alias heightMap: heightMapChk.checked
+        property alias viewMode: viewModeCombo.currentIndex
     }
 }

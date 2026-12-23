@@ -12,6 +12,8 @@ qt_add_qml_module(xbot2_gui_viewerquick3d
     RobotModelViewer.js
     PointCloud.qml
     NavViewer.qml
+    NavScene.qml
+    NavCameraInput.qml
     SOURCES
     meshgeometry.h
     meshgeometry.cpp

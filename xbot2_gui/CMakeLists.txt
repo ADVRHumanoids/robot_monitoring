@@ -74,6 +74,7 @@ qt_add_qml_module(xbot2_gui
     GuiPage.qml
     SystemState.qml
     RobotState.qml
+    NavSubscriptions.qml
 )
 
 target_compile_definitions(xbot2_gui

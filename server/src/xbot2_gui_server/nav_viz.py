@@ -334,14 +334,28 @@ class NavVizHandler:
 
     # --- client requests
 
+    def _stream_available(self, stream: _Stream):
+        """Whether the stream's source topic is published now, from the ROS
+        graph (no subscription). None for the pose, which comes from tf."""
+        topic = stream.cfg.get('topic') or stream.cfg.get('meas_topic')
+        if not topic:
+            return None
+        return ros_handle.count_publishers(topic) > 0
+
     @utils.handle_exceptions
     async def info_handler(self, request):
+        streams = {n: {'type': s.type, 'rate': 1.0 / s.period, 'topic': s.cfg.get('topic', ''),
+                       'available': self._stream_available(s)}
+                   for n, s in self.streams.items()}
         return web.Response(text=json.dumps({
             'success': True,
             'message': 'ok',
             'fixed_frame': self.fixed_frame,
-            'streams': {n: {'type': s.type, 'rate': 1.0 / s.period, 'topic': s.cfg.get('topic', '')}
-                        for n, s in self.streams.items()},
+            # something to show: a height map or a plan is published (they
+            # need the localization, whose pose comes from tf and is not checked)
+            'available': any(s['available'] for s in streams.values()
+                             if s['type'] in ('grid_map', 'path')),
+            'streams': streams,
         }))
 
     async def handle_ws_msg(self, msg, proto, sock):

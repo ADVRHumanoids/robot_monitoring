@@ -122,7 +122,9 @@ Item {
                     width: parent.width
                     textRole: 'label'
                     valueRole: 'value'
-                    currentIndex: 1
+                    // one quality for every view of the connection (client.nav)
+                    currentIndex: model.findIndex(m => m.value === root.client.nav.heightMapQuality)
+                    onActivated: root.client.nav.heightMapQuality = currentValue
                     model: [
                         {label: qsTr("Full detail"), value: 'full'},
                         {label: qsTr("Balanced"), value: 'balanced'},
@@ -236,7 +238,6 @@ Item {
         sourceComponent: NavViewer {
             client: root.client
             showHeightMap: showHeightMapChk.checked
-            heightMapQuality: heightMapQualityCombo.currentValue || 'balanced'
             showLocalPlan: showLocalPlanChk.checked
             showGlobalPlan: showGlobalPlanChk.checked
             viewMode: viewModeCombo.currentText
@@ -248,7 +249,6 @@ Item {
         category: 'joy_nav_view'
         property alias enabled: navViewBtn.checked
         property alias heightMap: showHeightMapChk.checked
-        property alias heightMapQuality: heightMapQualityCombo.currentIndex
         property alias localPlan: showLocalPlanChk.checked
         property alias globalPlan: showGlobalPlanChk.checked
         property alias viewMode: viewModeCombo.currentIndex

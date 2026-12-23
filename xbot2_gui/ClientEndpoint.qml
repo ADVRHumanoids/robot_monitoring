@@ -96,6 +96,10 @@ Item
     property RobotState robot: RobotState {
         client: root
     }
+    // the navigation streams (nav_viz), shared by every view that shows them
+    property NavSubscriptions nav: NavSubscriptions {
+        client: root
+    }
 
     // from GET /version once connected ('' when unknown or with older servers)
     property string serverVersion: ''

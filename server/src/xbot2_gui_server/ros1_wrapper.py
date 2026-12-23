@@ -99,3 +99,7 @@ class Ros1Utils:
    
    def get_topic_names_and_types(self):
       return rospy.get_published_topics()
+
+   def count_publishers(self, name):
+      # the master lists published topics only, not their publishers
+      return sum(1 for topic, _ in rospy.get_published_topics() if topic == name)

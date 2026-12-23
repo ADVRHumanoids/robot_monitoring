@@ -45,6 +45,14 @@ MultiPaneResponsiveLayout {
         currentJoint = jName
     }
 
+    // from Home's Problems (a joint fault): the joint, as if its bar was clicked
+    function reveal(jName) {
+        if(jointNames.indexOf(jName) < 0) return
+        selectJoint(jName)
+        jointCommand.selectJoint(jName)
+        barPlot.selectedJoints = [jName]
+    }
+
     function loadJoints() {
         if(client.isFinalized) {
             jointNames = SharedData.jointNames

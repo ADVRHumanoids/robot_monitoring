@@ -34,8 +34,11 @@ QtObject {
 
     function loadFaults() {
         // older servers have no such route: no fault state then
+        // notified: a fault already active when the GUI connects is news to
+        // its user (the state is empty after _reset, so only active faults
+        // are, and a push that came first leaves nothing new to notify)
         client.doRequestAsync('GET', '/joint_faults', '', true)
-            .then(res => root._applyFaultStates(res.joints, res.stamp, false))
+            .then(res => root._applyFaultStates(res.joints, res.stamp, true))
             .catch(() => {})
     }
 

@@ -140,13 +140,26 @@ ColumnLayout {
     }
 
     // what is wrong now (not what happened: that is in the notifications);
-    // each row opens the Process tab
+    // each row opens the Process tab, or Monitoring for a joint fault
     CollapsibleSection {
 
         id: problems
         readonly property var system: client.system
+        readonly property var faultStates: client.robot.faultStates
         readonly property var rows: {
             let rows = []
+            // active joint faults, one row per fault code; opens Monitoring
+            // on the first joint
+            const faults = {}
+            for(const j of Object.keys(faultStates)) {
+                const s = faultStates[j]
+                if(s.active) (faults[s.report] = faults[s.report] ?? []).push(j)
+            }
+            for(const code of Object.keys(faults)) {
+                const joints = faults[code]
+                rows.push({kind: 'err', title: `fault ${code}`, page: 'Monitoring', target: joints[0],
+                           sub: `Joint fault · ${joints.join(', ')}`})
+            }
             for(const name of system.failedProcesses) {
                 rows.push({kind: 'err', title: `${name} failed`, sub: 'Process · stopped with an error', target: name})
             }
@@ -224,7 +237,7 @@ ColumnLayout {
                 }
 
                 TapHandler {
-                    onTapped: CommonProperties.notifications.actionRequested('Process', modelData.target)
+                    onTapped: CommonProperties.notifications.actionRequested(modelData.page ?? 'Process', modelData.target)
                 }
 
                 HoverHandler {

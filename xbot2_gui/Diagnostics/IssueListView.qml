@@ -56,8 +56,10 @@ Control {
     onShowStaleItemsChanged: updateFilteredModel()
     Component.onCompleted: updateFilteredModel()
 
+    // not palette.base: main.qml sets no base role, so it is the platform's
+    // (light) default, white under Qt 6.11
     background: Rectangle {
-        color: Qt.alpha(palette.base, 0.333)
+        color: Qt.rgba(1, 1, 1, 0.03)
 
         Label {
             visible: root.count === 0 && root.countStale === 0
@@ -166,7 +168,7 @@ Control {
             width: listView.width
             padding: 6
             background: Rectangle {
-                color: palette.base
+                color: CommonProperties.colors.cardBackground
                 border.color: Qt.rgba(1, 1, 1, 0.2)
                 radius: 6
             }

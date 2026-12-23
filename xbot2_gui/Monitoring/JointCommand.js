@@ -88,15 +88,6 @@ function sliderRange(ctrlJoints, cmdField) {
     }
 }
 
-function updateQ(q, ctrlJoints) {
-
-    for(let i = 0; i < ctrlJoints.length; i++) {
-        let j = ctrlJoints[i]
-        q[robotCmd.jointNames.indexOf(j)] = slider.value
-    }
-
-    return q
-}
 
 function currentValue(ctrlJoints, cmdField) {
 

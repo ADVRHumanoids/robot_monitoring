@@ -68,6 +68,9 @@ Card1 {
     // the command ghost in the 3D view shows every goal
     function showGoals() {
         if(!robotCmd || activeCtrl !== 'Position') return
+        // a hidden ghost has not followed the robot: start from the current
+        // reference, or the joints not commanded show a stale pose
+        if(!robotCmd.visible) resetCmd()
         const q = [...robotCmd.q]
         const g = savedGoals
         for(const j of Object.keys(g)) {
@@ -250,9 +253,7 @@ Card1 {
                 onMoved: {
                     root.sliderDirty = true
                     if(root.activeCtrl === 'Position') {
-                        robotCmd.q = Logic.updateQ(robotCmd.q, root.ctrlJoints)
-                        robotCmd.qChanged()
-                        root.cmdChanged()
+                        root.showGoals()
                     }
                 }
                 from: Logic.sliderRange(root.ctrlJoints, root.activeCtrl)[0]

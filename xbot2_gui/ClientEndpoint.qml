@@ -605,11 +605,15 @@ Item
             if(pendingSinceMs > 0 && now - pendingSinceMs < 5000) return
             pendingSinceMs = now
             doRequestAsync("GET", "/joint_states/info", "", true)
+            // no Promise.finally in the QML engine: clear on either outcome
             .then((response) => {
+                      jointInfoTimer.pendingSinceMs = 0
                       root.onInfoReceived(response)
+                  },
+                  () => {
+                      jointInfoTimer.pendingSinceMs = 0
                   })
             .catch(() => {})
-            .finally(() => jointInfoTimer.pendingSinceMs = 0)
         }
     }
 

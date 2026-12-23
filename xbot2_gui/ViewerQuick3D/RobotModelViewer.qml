@@ -46,6 +46,8 @@ Rectangle {
 
     Control {
 
+        id: toolbar
+
         z: 10
 
         padding: 8
@@ -170,10 +172,13 @@ Rectangle {
                  }
              }
 
+        // kept below the toolbar: its tap and drag handlers take the grab
+        // from the buttons above them (Qt 6.11), so they could not be clicked
         OrbitCameraController {
             camera: cameraPerspectiveTwo
             origin: originNode
             anchors.fill: parent
+            anchors.topMargin: toolbar.height
         }
 
         MouseArea {

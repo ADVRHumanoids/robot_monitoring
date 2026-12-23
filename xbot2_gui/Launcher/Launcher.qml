@@ -72,10 +72,12 @@ MultiPaneResponsiveLayout {
         headerItem: CollapsibleSection {
             visible: CommonProperties.config.showLauncherDashboard
             title: 'Operation mode'
+            titleSize: CommonProperties.font.h2
             collapsible: true
             Layout.fillWidth: true
-            Layout.margins: 4
-            Layout.bottomMargin: 8
+            Layout.leftMargin: 4
+            Layout.rightMargin: 4
+            Layout.topMargin: 8
 
             Dashboard {
                 id: dashboard

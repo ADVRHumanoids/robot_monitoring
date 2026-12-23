@@ -11,6 +11,9 @@ ColumnLayout {
 
     property string title
     property color titleColor: palette.text
+    property int titleSize: CommonProperties.font.h3
+    // a count of failures after the title, shown collapsed too (0: none)
+    property int badge: 0
     property string summary
     property color summaryColor: CommonProperties.colors.secondaryText
     property bool collapsible: false
@@ -42,10 +45,33 @@ ColumnLayout {
         Label {
             text: root.title
             color: root.titleColor
-            font.pixelSize: CommonProperties.font.h3
+            font.pixelSize: root.titleSize
             font.weight: Font.Medium
-            Layout.fillWidth: true
+            // its own width (the spacer below takes the rest), elided when short
+            Layout.minimumWidth: Math.min(implicitWidth, 40)
             elide: Text.ElideRight
+        }
+
+        Rectangle {
+            objectName: 'sectionBadge'
+            visible: root.badge > 0
+            implicitWidth: Math.max(18, badgeLabel.implicitWidth + 10)
+            implicitHeight: 18
+            radius: 9
+            color: CommonProperties.colors.statusErr
+            Label {
+                id: badgeLabel
+                anchors.centerIn: parent
+                text: root.badge
+                font.pixelSize: 11
+                font.bold: true
+                color: '#3b0a0a'
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 0
         }
 
         Label {

@@ -111,9 +111,10 @@ QtObject {
         for(const n of ['test_failed', 'test_far', 'test_hidden', 'test_options']) delete real[n]
         system.processes = real
 
-        // plugins: start and stop one for real
-        T.clickOn(t, 'pluginsTab')
+        // plugins: below the processes, in the same column
         const homing = T.waitItem(t, 'objectName=plugin:homing', 10000)
+        panel.scrollTo(t.find('processPanelScroll'), 'plugin:homing')
+        t.wait(300)
         T.waitFor(t, () => system.plugins.homing?.state === 'Stopped', 10000, 'homing stopped')
         t.click(T.findWithin(homing, c => c.tip === 'Start homing'))
         T.waitFor(t, () => system.plugins.homing?.state === 'Running', 10000, 'homing to run')
@@ -127,7 +128,9 @@ QtObject {
         })
         T.waitItem(t, 'text=Failed')
         T.waitItem(t, 'objectName=plugin:test_plugin')
-        T.expect(t, t.find('pluginsTab').badge === 1, `plugins badge ${t.find('pluginsTab').badge}`)
+        T.expect(t, t.find('pluginsSection').badge === 1, `plugins badge ${t.find('pluginsSection').badge}`)
+        panel.reveal('test_plugin')
+        T.waitFor(t, () => panel.expandedPlugin === 'test_plugin', 2000, 'plugin revealed')
         let plugins = Object.assign({}, system.plugins)
         delete plugins.test_plugin
         system.plugins = plugins
@@ -138,7 +141,6 @@ QtObject {
         CommonProperties.notifications.actionRequested('Process', 'logger')
         T.waitItem(t, 'objectName=process:logger')
         T.waitFor(t, () => panel.expandedProcess === 'logger', 3000, 'logger expanded')
-        T.expect(t, panel.currentTab === 0, 'not on the Processes tab')
 
         // phone: the console is the other view
         T.setWindowSize(t, 412, 900)

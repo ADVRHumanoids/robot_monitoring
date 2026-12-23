@@ -8,9 +8,10 @@ import Font
 
 import "Status.js" as S
 
-// Left panel of the Process tab: the operation mode (when enabled), then
-// Processes and Plugins, each list grouped by status with failures on top.
-// Data comes from client.system; commands go out as signals.
+// Left panel of the Process tab, one scrolling column: the operation mode
+// (when enabled), a filter, then Processes and Plugins, each grouped by
+// status with failures on top. Data comes from client.system;
+// commands go out as signals.
 Item {
 
     // client.system
@@ -26,7 +27,6 @@ Item {
     property string expandedProcess: ''
     property string expandedPlugin: ''
     property bool showHidden: false
-    property alias currentTab: tabs.currentIndex
 
     // force: start although a process holds a resource it needs
     signal processCommand(string name, string command, var options, bool force)
@@ -41,18 +41,16 @@ Item {
     // open the row of a process or plugin, and bring it into view
     function reveal(name) {
         if(system.processes[name] !== undefined) {
-            tabs.currentIndex = 0
-            processFilter.text = ''
+            filter.text = ''
             if(system.processes[name].visible === false) showHidden = true
             expandedProcess = name
             processSelected(name)
-            _ensureVisible(procScroll, 'process:' + name, true)
+            _ensureVisible(scroll, 'process:' + name, true)
         }
         else if(system.plugins[name] !== undefined) {
-            tabs.currentIndex = 1
-            pluginFilter.text = ''
+            filter.text = ''
             expandedPlugin = name
-            _ensureVisible(pluginScroll, 'plugin:' + name, true)
+            _ensureVisible(scroll, 'plugin:' + name, true)
         }
     }
 
@@ -90,12 +88,12 @@ Item {
     function _processRows(statuses) {
         const rows = _processList.filter(p => statuses.includes(p.status)
                                          && (showHidden || p.visible)
-                                         && _matches(p, processFilter.text))
+                                         && _matches(p, filter.text))
         return rows.filter(p => !S.processBlocked(p)).concat(rows.filter(p => S.processBlocked(p)))
     }
 
     function _pluginRows(states) {
-        return _pluginList.filter(p => states.includes(p.state) && _matches(p, pluginFilter.text))
+        return _pluginList.filter(p => states.includes(p.state) && _matches(p, filter.text))
                           .sort((a, b) => a.name.localeCompare(b.name))
     }
 
@@ -111,13 +109,13 @@ Item {
         expandedProcess = expandedProcess === name ? '' : name
         if(expandedProcess !== '') {
             processSelected(name)
-            _ensureVisible(procScroll, 'process:' + name)
+            _ensureVisible(scroll, 'process:' + name)
         }
     }
 
     function _togglePlugin(name) {
         expandedPlugin = expandedPlugin === name ? '' : name
-        if(expandedPlugin !== '') _ensureVisible(pluginScroll, 'plugin:' + name)
+        if(expandedPlugin !== '') _ensureVisible(scroll, 'plugin:' + name)
     }
 
     // scroll an expanded row's details into view, once it has moved and
@@ -294,272 +292,188 @@ Item {
         onAccepted: root.processCommand(target, 'start', root._optionValues[target] ?? {}, true)
     }
 
-    // a tab with a count of failures
-    component BadgeTab: TabButton {
-        id: tab
-        property int badge: 0
-        contentItem: RowLayout {
-            spacing: 6
-            Item { Layout.fillWidth: true }
-            Label {
-                text: tab.text
-                font: tab.font
-                color: tab.checked ? tab.Material.accent : CommonProperties.colors.secondaryText
-            }
-            Rectangle {
-                visible: tab.badge > 0
-                implicitWidth: Math.max(18, badgeLabel.implicitWidth + 10)
-                implicitHeight: 18
-                radius: 9
-                color: CommonProperties.colors.statusErr
-                Label {
-                    id: badgeLabel
-                    anchors.centerIn: parent
-                    text: tab.badge
-                    font.pixelSize: 11
-                    font.bold: true
-                    color: '#3b0a0a'
-                }
-            }
-            Item { Layout.fillWidth: true }
-        }
-        Accessible.name: tab.badge > 0 ? `${tab.text}, ${tab.badge} failed` : tab.text
-    }
+    ScrollView {
 
-    ColumnLayout {
-
+        id: scroll
+        objectName: 'processPanelScroll'
         anchors.fill: parent
-        spacing: 0
+        contentWidth: availableWidth
+        clip: true
 
         ColumnLayout {
-            id: header
-            Layout.fillWidth: true
-            visible: children.length > 0
-        }
 
-        TabBar {
-            id: tabs
-            Layout.fillWidth: true
+            width: scroll.availableWidth
+            spacing: 16
 
-            BadgeTab {
-                objectName: 'processesTab'
-                text: 'Processes'
-                badge: root.system?.failedProcesses.length ?? 0
+            ColumnLayout {
+                id: header
+                Layout.fillWidth: true
+                visible: children.length > 0
             }
 
-            BadgeTab {
-                objectName: 'pluginsTab'
-                text: 'Plugins'
-                badge: root.system?.failedPlugins.length ?? 0
-            }
-        }
+            // one filter for both lists
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                Layout.leftMargin: 4
+                spacing: 0
 
-        StackLayout {
+                TextField {
+                    id: filter
+                    placeholderText: 'Filter by name, machine or category'
+                    Layout.fillWidth: true
+                }
 
-            currentIndex: tabs.currentIndex
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+                SmallToolButton {
+                    glyph: MaterialSymbolNames.add
+                    tip: 'Add custom process'
+                    onClicked: root.addProcessRequested()
+                }
 
-            // processes
-            ScrollView {
-
-                id: procScroll
-                contentWidth: availableWidth
-                clip: true
-
-                ColumnLayout {
-
-                    width: procScroll.availableWidth
-                    spacing: 16
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 8
-                        Layout.leftMargin: 4
-                        spacing: 0
-
-                        TextField {
-                            id: processFilter
-                            placeholderText: 'Filter by name, machine or category'
-                            Layout.fillWidth: true
-                        }
-
-                        SmallToolButton {
-                            glyph: MaterialSymbolNames.add
-                            tip: 'Add custom process'
-                            onClicked: root.addProcessRequested()
-                        }
-
-                        SmallToolButton {
-                            glyph: MaterialSymbolNames.refresh
-                            tip: 'Refresh process list'
-                            onClicked: root.system.refreshProcessList()
-                        }
-
-                        SmallToolButton {
-                            id: moreButton
-                            glyph: MaterialSymbolNames.moreVert
-                            tip: 'More'
-                            onClicked: moreMenu.open()
-
-                            Menu {
-                                id: moreMenu
-                                y: moreButton.height
-                                MenuItem {
-                                    text: 'Show hidden processes'
-                                    checkable: true
-                                    checked: root.showHidden
-                                    onTriggered: root.showHidden = checked
-                                }
-                            }
-                        }
+                SmallToolButton {
+                    glyph: MaterialSymbolNames.refresh
+                    tip: 'Refresh processes and plugins'
+                    onClicked: {
+                        root.system.refreshProcessList()
+                        if(root.robotConnected) root.system.refreshPluginList()
                     }
+                }
 
-                    ColumnLayout {
+                SmallToolButton {
+                    id: moreButton
+                    glyph: MaterialSymbolNames.moreVert
+                    tip: 'More'
+                    onClicked: moreMenu.open()
 
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 4
-                        Layout.rightMargin: 4
-                        Layout.bottomMargin: 16
-                        spacing: 16
-
-                        SectionedList {
-                            objectName: 'processList'
-                            Layout.fillWidth: true
-                            minRowWidth: root.minRowWidth
-                            delegate: processDelegate
-                            sections: [
-                                {key: 'killed', title: 'Killed', titleColor: CommonProperties.colors.statusErr,
-                                 names: root._processNames(['Killed'])},
-                                {key: 'unreachable', title: 'Unreachable',
-                                 note: (root.system?.unreachableMachines ?? [])
-                                       .map(m => m.machine).join(', ') + ' not answering',
-                                 names: root._processNames(['unknown', ''])},
-                                {key: 'running', title: 'Running',
-                                 names: root._processNames(['Running', 'Waiting', 'Killing'])},
-                                {key: 'stopped', title: 'Stopped',
-                                 names: root._processNames(['Stopped'])}
-                            ]
-                        }
-
-                        Button {
-                            visible: !root.showHidden && root._hiddenCount > 0
-                            text: `Show ${root._hiddenCount} hidden ${root._hiddenCount === 1 ? 'process' : 'processes'}`
-                            onClicked: root.showHidden = true
-                        }
-
-                        Label {
-                            visible: root._processList.length === 0
-                            text: root.system ? 'No processes configured' : ''
-                            color: CommonProperties.colors.secondaryText
-                            Layout.alignment: Qt.AlignHCenter
-                        }
-
-                        Label {
-                            visible: root._processList.length > 0 && processFilter.text !== ''
-                                     && root._processRows(['Killed', 'unknown', '', 'Running', 'Waiting',
-                                                           'Killing', 'Stopped']).length === 0
-                            text: 'No process matches the filter'
-                            color: CommonProperties.colors.secondaryText
-                            Layout.alignment: Qt.AlignHCenter
+                    Menu {
+                        id: moreMenu
+                        y: moreButton.height
+                        MenuItem {
+                            text: 'Show hidden processes'
+                            checkable: true
+                            checked: root.showHidden
+                            onTriggered: root.showHidden = checked
                         }
                     }
                 }
             }
 
-            // plugins
-            ScrollView {
+            CollapsibleSection {
 
-                id: pluginScroll
-                contentWidth: availableWidth
-                clip: true
+                id: processesSection
+                objectName: 'processesSection'
+                title: 'Processes'
+                titleSize: CommonProperties.font.h2
+                badge: root.system?.failedProcesses.length ?? 0
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                Layout.rightMargin: 4
+                spacing: 16
 
-                ColumnLayout {
+                SectionedList {
+                    objectName: 'processList'
+                    Layout.fillWidth: true
+                    minRowWidth: root.minRowWidth
+                    delegate: processDelegate
+                    sections: [
+                        {key: 'killed', title: 'Killed', titleColor: CommonProperties.colors.statusErr,
+                         names: root._processNames(['Killed'])},
+                        {key: 'unreachable', title: 'Unreachable',
+                         note: (root.system?.unreachableMachines ?? [])
+                               .map(m => m.machine).join(', ') + ' not answering',
+                         names: root._processNames(['unknown', ''])},
+                        {key: 'running', title: 'Running',
+                         names: root._processNames(['Running', 'Waiting', 'Killing'])},
+                        {key: 'stopped', title: 'Stopped',
+                         names: root._processNames(['Stopped'])}
+                    ]
+                }
 
-                    width: pluginScroll.availableWidth
-                    spacing: 16
+                Button {
+                    visible: !root.showHidden && root._hiddenCount > 0
+                    text: `Show ${root._hiddenCount} hidden ${root._hiddenCount === 1 ? 'process' : 'processes'}`
+                    onClicked: root.showHidden = true
+                }
 
-                    RowLayout {
-                        visible: root.robotConnected
-                        Layout.fillWidth: true
-                        Layout.topMargin: 8
-                        Layout.leftMargin: 4
-                        spacing: 0
+                Label {
+                    visible: root._processList.length === 0
+                    text: root.system ? 'No processes configured' : ''
+                    color: CommonProperties.colors.secondaryText
+                    Layout.alignment: Qt.AlignHCenter
+                }
 
-                        TextField {
-                            id: pluginFilter
-                            placeholderText: 'Filter plugins'
-                            Layout.fillWidth: true
-                        }
+                Label {
+                    visible: root._processList.length > 0 && filter.text !== ''
+                             && root._processRows(['Killed', 'unknown', '', 'Running', 'Waiting',
+                                                   'Killing', 'Stopped']).length === 0
+                    text: 'No process matches the filter'
+                    color: CommonProperties.colors.secondaryText
+                    Layout.alignment: Qt.AlignHCenter
+                }
+            }
 
-                        SmallToolButton {
-                            glyph: MaterialSymbolNames.refresh
-                            tip: 'Refresh plugin list'
-                            onClicked: root.system.refreshPluginList()
-                        }
-                    }
+            // the two lists apart: a line across, with room on both sides
+            Rectangle {
+                objectName: 'pluginsDivider'
+                Layout.fillWidth: true
+                Layout.topMargin: 16
+                Layout.bottomMargin: 8
+                implicitHeight: 1
+                color: CommonProperties.colors.frame
+            }
 
-                    ColumnLayout {
+            CollapsibleSection {
 
-                        visible: root.robotConnected
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 4
-                        Layout.rightMargin: 4
-                        Layout.bottomMargin: 16
-                        spacing: 16
+                id: pluginsSection
+                objectName: 'pluginsSection'
+                title: 'Plugins'
+                titleSize: CommonProperties.font.h2
+                badge: root.system?.failedPlugins.length ?? 0
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                Layout.rightMargin: 4
+                Layout.bottomMargin: 16
+                spacing: 16
 
-                        SectionedList {
-                            objectName: 'pluginList'
-                            Layout.fillWidth: true
-                            minRowWidth: root.minRowWidth
-                            delegate: pluginDelegate
-                            sections: [
-                                {key: 'failed', title: 'Failed', titleColor: CommonProperties.colors.statusErr,
-                                 names: root._pluginNames(['Aborted', 'InitFailed'])},
-                                {key: 'running', title: 'Running',
-                                 names: root._pluginNames(['Running', 'Starting', 'Stopping'])},
-                                {key: 'stopped', title: 'Stopped',
-                                 names: root._pluginNames(['Stopped', 'Initialized', ''])}
-                            ]
-                        }
+                SectionedList {
+                    objectName: 'pluginList'
+                    visible: root.robotConnected
+                    Layout.fillWidth: true
+                    minRowWidth: root.minRowWidth
+                    delegate: pluginDelegate
+                    sections: [
+                        {key: 'failed', title: 'Failed', titleColor: CommonProperties.colors.statusErr,
+                         names: root._pluginNames(['Aborted', 'InitFailed'])},
+                        {key: 'running', title: 'Running',
+                         names: root._pluginNames(['Running', 'Starting', 'Stopping'])},
+                        {key: 'stopped', title: 'Stopped',
+                         names: root._pluginNames(['Stopped', 'Initialized', ''])}
+                    ]
+                }
 
-                        Label {
-                            visible: root._pluginList.length === 0
-                            text: 'No plugins listed yet'
-                            color: CommonProperties.colors.secondaryText
-                            Layout.alignment: Qt.AlignHCenter
-                        }
-                    }
+                Label {
+                    visible: root.robotConnected && root._pluginList.length === 0
+                    text: 'No plugins listed yet'
+                    color: CommonProperties.colors.secondaryText
+                    Layout.alignment: Qt.AlignHCenter
+                }
 
-                    // instead of an endless spinner
-                    OutlinedCard {
+                Label {
+                    visible: root.robotConnected && root._pluginList.length > 0 && filter.text !== ''
+                             && root._pluginRows(['Aborted', 'InitFailed', 'Running', 'Starting', 'Stopping',
+                                                  'Stopped', 'Initialized', '']).length === 0
+                    text: 'No plugin matches the filter'
+                    color: CommonProperties.colors.secondaryText
+                    Layout.alignment: Qt.AlignHCenter
+                }
 
-                        visible: !root.robotConnected
-                        status: 'off'
-                        Layout.fillWidth: true
-                        Layout.margins: 4
-                        Layout.topMargin: 12
-                        padding: 16
-
-                        contentItem: ColumnLayout {
-                            spacing: 10
-                            Label {
-                                text: 'Robot not connected'
-                                font.pixelSize: 16
-                                font.weight: Font.Medium
-                            }
-                            Label {
-                                text: 'Plugins are listed once xbot2 is running.'
-                                color: CommonProperties.colors.secondaryText
-                                wrapMode: Text.Wrap
-                                Layout.fillWidth: true
-                            }
-                            Button {
-                                text: 'Go to Processes'
-                                onClicked: tabs.currentIndex = 0
-                            }
-                        }
-                    }
+                // instead of an endless spinner
+                Label {
+                    visible: !root.robotConnected
+                    text: 'Plugins are listed once xbot2 is running.'
+                    color: CommonProperties.colors.secondaryText
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
                 }
             }
         }

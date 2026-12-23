@@ -5,4 +5,6 @@ message ProcessOutput {
     string name = 1;
     string out = 2;
     string err = 3;
+    // Unix seconds including fractional seconds. Zero means no source time.
+    double timestamp = 4;
 }

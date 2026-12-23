@@ -12,6 +12,8 @@ QtObject {
 
         T.setWindowSize(t, 1440, 960)
         T.waitItem(t, 'text~=Connected to', 15000)
+        // The tab bar is rebuilt as the first telemetry arrives.
+        T.waitItem(t, 'text=Robot data streaming', 10000)
         T.clickOn(t, 'text=Process')
         const pane = T.waitItem(t, 'consolePane', 10000)
         const picker = () => t.find('consolePicker')
@@ -62,6 +64,11 @@ QtObject {
             T.expect(t, lines.model.get(i).proc !== 'robot', 'muted robot shown')
         }
         pane.mutedProcesses = {}
+
+        // Replayed journal output keeps the original time in the local timezone.
+        const recorded = new Date(2020, 0, 2, 3, 4, 5)
+        pane.append('planner', 'replayed', false, recorded.getTime() / 1000)
+        T.expect(t, lines.model.get(lines.count - 1).time === '03:04:05', 'lost journal time')
 
         // launcher messages belong to their process
         pane.append('launcher', '[planner] starting', false)

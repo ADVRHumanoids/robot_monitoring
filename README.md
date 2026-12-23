@@ -31,6 +31,21 @@ The xbot2 system launch, demonstrated with the Kyon simulation, involves four ma
 
 ## Prerequisites
 
+The GUI server requires a `concert_launcher` installation with `CursorExpired`
+and the cursor-based `Launcher.watch` API. Update the launcher before starting
+this server. Configure file or journald logging in the launcher YAML.
+Journal entries carry their original time in ProcessOutput.timestamp
+(Unix seconds with a fractional part). The Qt and web consoles display it
+in the viewer's local time zone, including after reconnects. A missing or
+zero timestamp falls back to arrival time, as with older servers and file
+logs. File output retains any clock prefix in the message itself.
+
+The server initially requests the last 100 lines per process. While the watch
+is running, it resumes after the last handled entry on reconnect. An expired
+cursor triggers a gap warning and a fresh request for recent history.
+Cursors are held in memory, so restarting the server or recreating watches
+starts a new history request. Per-process bandwidth limits still apply.
+
 You can set up the xbot2 system in two ways: using Docker (recommended for quick setup) or installing components manually.
 
 ### Docker Setup (Recommended for Server Components)

@@ -33,6 +33,17 @@ describe('XBot2 protobuf envelope', () => {
     expect(joints[0]).toMatchObject({ kind: 'joint-state', value: { linkPos: [1.25] } })
   })
 
+  it('preserves fractional Unix seconds and falls back for older servers', () => {
+    const timestamp = 1577934245.123456
+    const [replay] = decodeEnvelope(messageType, encode({ processOutput: { out: 'old', timestamp } }))
+    expect(replay).toMatchObject({ time: new Date('2020-01-02T03:04:05.123Z'), out: 'old' })
+    const before = Date.now()
+    const [legacy] = decodeEnvelope(messageType, encode({ processOutput: { out: 'legacy' } }))
+    if (legacy?.kind !== 'process-output') throw new Error('Missing process output')
+    expect(legacy.time.getTime()).toBeGreaterThanOrEqual(before)
+    expect(legacy.time.getTime()).toBeLessThanOrEqual(Date.now())
+  })
+
   it('decodes plain heartbeat frames and rejects malformed JSON locally', () => {
     expect(decodeJsonFrame('{"type":"heartbeat"}')).toMatchObject({ value: { type: 'heartbeat' } })
     expect(() => decodeJsonFrame('not-json')).toThrow()

@@ -131,7 +131,7 @@ export type JsonStreamMessage = {
 export type StreamEvent =
   | { kind: 'json'; value: JsonStreamMessage }
   | { kind: 'joint-state'; value: JointTelemetry }
-  | { kind: 'process-output'; name: string; out: string; err: string }
+  | { kind: 'process-output'; name: string; out: string; err: string; time: Date }
 
 export const EMPTY_JOINT_TELEMETRY: JointTelemetry = {
   linkPos: [],

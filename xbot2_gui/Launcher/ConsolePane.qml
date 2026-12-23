@@ -26,7 +26,7 @@ Item {
     signal selectionRequested(var names)
 
     // a line of output; launcher messages "[proc] text" are attributed to proc
-    function append(proc, text, isError) {
+    function append(proc, text, isError, timestamp) {
         let source = 'process'
         if(proc === 'launcher') {
             const m = /^\[([^\]]+)\] ?([\s\S]*)$/.exec(text)
@@ -36,7 +36,8 @@ Item {
             }
             source = 'launcher'
         }
-        const time = new Date().toLocaleTimeString(Qt.locale(), 'HH:mm:ss')
+        const date = timestamp > 0 ? new Date(timestamp * 1000) : new Date()
+        const time = date.toLocaleTimeString(Qt.locale(), 'HH:mm:ss')
         const shown = isShown(proc)
         for(const line of text.split('\n')) {
             const entry = {time: time, proc: proc, text: line, error: isError, launcher: source === 'launcher'}

@@ -85,8 +85,8 @@ export function useRobotMonitor() {
     }
 
     if (event.kind === 'process-output') {
-      if (event.out) addLog(event.name, 'stdout', event.out)
-      if (event.err) addLog(event.name, 'stderr', event.err)
+      if (event.out) addLog(event.name, 'stdout', event.out, event.time)
+      if (event.err) addLog(event.name, 'stderr', event.err, event.time)
       return
     }
 
@@ -116,10 +116,10 @@ export function useRobotMonitor() {
     }
   }
 
-  function addLog(name: string, stream: 'stdout' | 'stderr', text: string): void {
+  function addLog(name: string, stream: 'stdout' | 'stderr', text: string, time: Date): void {
     const entry: ProcessLogEntry = {
       id: ++logSequence,
-      time: new Date(),
+      time,
       stream,
       text,
     }

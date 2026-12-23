@@ -8,7 +8,7 @@ from typing import List
 
 from concert_launcher import executor as exe
 from concert_launcher import remote
-from concert_launcher import Launcher as ConcertLauncher
+from concert_launcher import CursorExpired, Launcher as ConcertLauncher
 from concert_launcher.connections import default_connection_manager
 from concert_launcher.errors import RemoteConnectionError
 try:
@@ -459,8 +459,7 @@ class Launcher:
         # throttle window of this process only: a chatty process MUST NOT mute the others
         window = {'start': 0.0, 'bytes': 0, 'enabled': True}
 
-        @utils.print_exceptions
-        async def printer(l: str):
+        async def printer(l: str, timestamp=None):
 
             pbmsg = generic_pb2.Message()
             pbmsg.process_output.name = process
@@ -482,6 +481,9 @@ class Launcher:
                     window['enabled'] = False
                 else:
                     return
+            elif timestamp is not None:
+                # Only process messages have a source timestamp.
+                pbmsg.process_output.timestamp = timestamp.timestamp()
 
             await self.srv.ws_send_to_all(pbmsg)
 
@@ -489,70 +491,61 @@ class Launcher:
 
 
     async def watch_process_output(self, process, history_lines=100):
-        """Stream the output of process to the clients, for ever: after a failure
-        (e.g. connection to its host lost) retry with backoff, resuming at the first
-        line not yet sent, so that the output written meanwhile is not lost."""
-
-        class LogTruncated(Exception):
-            pass
-
+        """Forward recent history, then follow one process across reconnects."""
+        launcher = ConcertLauncher(self.cfg, connection_manager=default_connection_manager)
         printer = self.create_proc_printer(process)
         base_delay = self.proc_stdout_watch_retry_delay
         delay = base_delay
-        num_lines = history_lines  # tail position: last N lines, or '+N' (from line N)
-        failures = 0               # consecutive
+        cursor = None
+        failures = 0
+
+        def confirm_recovery():
+            nonlocal failures, delay
+            if failures:
+                delay = base_delay
+                self.srv.schedule_task(self.srv.log(
+                    f'process output watch for {process} resumed', sev=0, source='process',
+                    key=f'watch:{process}'))
+                failures = 0
+
+        def on_ready():
+            # Preparation can succeed even when starting the follow command
+            # fails. Give a quiet stream time to demonstrate stability.
+            nonlocal recovery_timer
+            if failures and recovery_timer is None:
+                recovery_timer = asyncio.get_running_loop().call_later(5.0, confirm_recovery)
+
+        async def on_entry(entry):
+            nonlocal cursor
+            # Advance only after handling the line. Intentionally throttled
+            # entries are consumed too, so reconnects cannot replay a flood.
+            await printer(entry.message, entry.timestamp)
+            cursor = entry.cursor
+            if failures and not entry.history:
+                confirm_recovery()
 
         while True:
-
-            pos = {'first': None, 'sent': 0}  # first line of the log tailed, lines sent
-
-            def on_history(name, count):
-                # called once connected, before tailing a log of count lines; returns
-                # the absolute tail position, so that lines appended meanwhile
-                # cannot shift it
-                nonlocal failures
-                if isinstance(num_lines, str):
-                    first = int(num_lines[1:])
-                    if count < first - 1:
-                        # shorter than when we left it: rewritten (process restarted)
-                        raise LogTruncated()
-                else:
-                    first = max(count - num_lines, 0) + 1
-                pos['first'] = first
-                if failures:
-                    self.srv.schedule_task(self.srv.log(
-                        f'process output watch for {process} resumed', sev=0, source='process',
-                        key=f'watch:{process}'))
-                    failures = 0
-                return f'+{first}'
-
-            async def print_line(line):
-                await printer(line)
-                pos['sent'] += 1
-
-            t0 = time.monotonic()
+            recovery_timer = None
             error = None
             try:
-                await ConcertLauncher(self.cfg, connection_manager=default_connection_manager).watch(
-                    process,
-                    printer_coro_factory=lambda _: print_line,
-                    num_lines=num_lines,
-                    on_history=on_history)
+                await launcher.watch(process, history_lines=history_lines,
+                                     resume_from=cursor, on_entry=on_entry, on_ready=on_ready)
             except asyncio.CancelledError:
                 raise
-            except LogTruncated:
-                num_lines = history_lines
-                continue
+            except CursorExpired as e:
+                if cursor is not None:
+                    cursor = None
+                    await self.srv.log(
+                        f'process output position for {process} expired. Some output may be missing. '
+                        f'Reloading up to {history_lines} recent lines.',
+                        sev=1, source='process', key=f'watch-gap:{process}')
+                    continue
+                error = e
             except Exception as e:
                 error = e
-
-            # resume after the last line sent
-            if pos['first'] is not None:
-                num_lines = f"+{pos['first'] + pos['sent']}"
-
-            # a watch that worked for a while restarts the backoff
-            if pos['sent'] > 0 or time.monotonic() - t0 > 10.0:
-                delay = base_delay
+            finally:
+                if recovery_timer is not None:
+                    recovery_timer.cancel()
 
             # tell the clients once per outage (a dead host fails every retry)
             failures += 1

@@ -137,8 +137,8 @@ MultiPaneResponsiveLayout {
         target: root.client
 
         function onProcessOutputReceived(msg) {
-            if(msg.out.length > 0) consolePane.append(msg.name, msg.out, false)
-            if(msg.err.length > 0) consolePane.append(msg.name, msg.err, true)
+            if(msg.out.length > 0) consolePane.append(msg.name, msg.out, false, msg.timestamp)
+            if(msg.err.length > 0) consolePane.append(msg.name, msg.err, true, msg.timestamp)
         }
     }
 }

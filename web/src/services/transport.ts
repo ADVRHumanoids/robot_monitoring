@@ -16,7 +16,7 @@ export interface MonitorTransportCallbacks {
 type DecodedEnvelope = {
   text?: { text?: string }
   jointstate?: Partial<JointTelemetry>
-  processOutput?: { name?: string; out?: string; err?: string }
+  processOutput?: { name?: string; out?: string; err?: string; timestamp?: number }
 }
 
 export function decodeJsonFrame(text: string): StreamEvent {
@@ -38,8 +38,10 @@ export function decodeEnvelope(messageType: Type, bytes: Uint8Array): StreamEven
     events.push({ kind: 'joint-state', value: normalizeTelemetry(envelope.jointstate) })
   }
   if (envelope.processOutput) {
+    const timestamp = envelope.processOutput.timestamp ?? 0
     events.push({
       kind: 'process-output',
+      time: timestamp > 0 ? new Date(timestamp * 1000) : new Date(),
       name: envelope.processOutput.name ?? 'unknown',
       out: envelope.processOutput.out ?? '',
       err: envelope.processOutput.err ?? '',

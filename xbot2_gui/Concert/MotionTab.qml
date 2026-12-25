@@ -12,6 +12,9 @@ Control {
     property alias joyXEnabled: chkX.checked
     property alias joyYEnabled: chkY.checked
     property alias joyZEnabled: chkZ.checked
+    property alias joyPitchEnabled: chkPitch.checked
+    property alias joyYawEnabled: chkYaw.checked
+    property alias joyRollEnabled: chkRoll.checked
     property alias armEE: eeCombo.currentText
     property alias armEEOptions: eeCombo.model
 
@@ -137,6 +140,36 @@ Control {
                 onCheckedChanged: chkX.checked = chkX.checked && !checked
                 enabled: motionTarget === 'Arm'
                 onEnabledChanged: checked = checked && enabled
+            }
+        }
+
+        // arm only, right pad: pitch on the vertical axis, yaw or roll on the horizontal one
+        Label {
+            enabled: moveEnableSwitch.checked && motionTarget === 'Arm'
+            text: ' enabled rotations'
+            font.pointSize: 10
+        }
+
+        Row {
+            enabled: moveEnableSwitch.checked && motionTarget === 'Arm'
+            topPadding: -6
+            bottomPadding: -6
+            CheckBox {
+                id: chkPitch
+                text: 'Pitch'
+                checked: true
+            }
+            CheckBox {
+                id: chkYaw
+                text: 'Yaw'
+                checked: false
+                onCheckedChanged: chkRoll.checked = chkRoll.checked && !checked
+            }
+            CheckBox {
+                id: chkRoll
+                text: 'Roll'
+                checked: false
+                onCheckedChanged: chkYaw.checked = chkYaw.checked && !checked
             }
         }
 
